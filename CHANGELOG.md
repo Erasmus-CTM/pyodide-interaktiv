@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+- With ctm-libs' shared settings dialog the page shows one gear: the status
+  row's. It opens the shared dialog (`CTMSettings.mount`), and the manual-save
+  choice is its own section there. Without `mount` (older ctm-libs) the
+  previous behaviour stays.
+
 ## 1.10.0 — Shared saved cells (phase B6)
 
 - Exam windows and WebKit pages without the asynchronous clipboard API skip
