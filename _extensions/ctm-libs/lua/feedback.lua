@@ -387,7 +387,9 @@ function M.prepare(doc)
   ctm.deps.html({
     name = "ai-feedback",
     scripts = {"feedback/feedback-core.js", "feedback/feedback-dom.js", "feedback/ai-feedback.js"},
-    stylesheets = {"feedback/ai-feedback.css"}
+    stylesheets = {"feedback/ai-feedback.css"},
+    -- Copied next to the scripts, not loaded: ai-feedback.js loads the SDK for Claude.
+    resources = {{name = "anthropic-sdk.js", path = "feedback/anthropic-sdk.js"}, {name = "anthropic-sdk.LICENSE", path = "feedback/anthropic-sdk.LICENSE"}}
   })
   -- storage is emitted only when set, so a consumer's own default (pyodide:
   -- feedback-storage) applies otherwise; the browser falls back to local.

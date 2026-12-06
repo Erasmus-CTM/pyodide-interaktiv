@@ -300,6 +300,28 @@
     const slow = /(?:reasoning|thinking|magistral|gpt-oss|glm-5\.2|kimi-k2\.(?:5|6)(?!-instant)|minimax[^/]*m3)/i.test(id);
     return { id, incompatible, slow, recommended: !incompatible && !slow && /(?:instant|instruct|mistral-medium|borealis)/i.test(id), optionalBody, systemPrefix, hasOptionalBody: Object.keys(optionalBody).length > 0 };
   }
+  // Claude: api.anthropic.com is called through the official Anthropic SDK
+  // (feedback/anthropic-sdk.js, loaded on demand by ai-feedback.js), which also sends the
+  // header the API needs to accept requests from a web page (CORS).
+  function isClaude(base) { try { return new URL(base).hostname === 'api.anthropic.com'; } catch { return false; } }
+  // Models that take the server-side refusal fallback (another model answers
+  // when a safety classifier declines).
+  const claudeFallback = /^claude-(?:fable-5-[12]|opus-5(?:-5)?|sonnet-5-5)$/;
+  // The key goes in x-api-key: API keys sent as Authorization: Bearer were not
+  // accepted from a browser in testing (api.anthropic.com asked for x-api-key).
+  function claudeOptions(apiKey, baseURL, fetch) {
+    return { apiKey: null, defaultHeaders: { 'X-Api-Key': apiKey }, baseURL, dangerouslyAllowBrowser: true, ...(fetch ? { fetch } : {}) };
+  }
+  function claudePart(part) {
+    if (part.type !== 'image_url') return part;
+    const url = part.image_url?.url || '', data = /^data:(image\/[\w.+-]+);base64,(.*)$/is.exec(url);
+    return { type: 'image', source: data ? { type: 'base64', media_type: data[1].toLowerCase(), data: data[2] } : { type: 'url', url } };
+  }
+  function claudeRequest(messages) {
+    const text = content => typeof content === 'string' ? content : content.filter(p => p.type === 'text').map(p => p.text).join('\n');
+    return { system: messages.filter(m => m.role === 'system').map(m => text(m.content)).join('\n\n'),
+      messages: messages.filter(m => m.role !== 'system').map(m => ({ role: m.role, content: Array.isArray(m.content) ? m.content.map(claudePart) : m.content })) };
+  }
   // Bounds of a reply (P01): maxText characters of answer text (streamed or
   // not; a 16384-token answer is about 65,000) and maxLine characters of one
   // server-sent event line. A stream also ends after idleMs without progress
@@ -421,12 +443,63 @@
         if (!ended && !finish) throw new FeedbackError('STREAM_INCOMPLETE', 'The provider’s reply broke off before it was complete.');
         return { choices: [{ message: { content }, finish_reason: finish }] };
       }
+      // Always streamed, like long calls above: each event renews the time budget.
+      // Effort keeps feedback quick (thinking is on by default on Claude 5); a
+      // model without effort rejects it once and is then asked without.
+      async function claudeOnce(activeMessages) {
+        const load = dependencies.anthropic || globalThis.AIFeedback?.loadAnthropic;
+        if (!load) throw new FeedbackError('CONFIGURATION', 'The Claude client is not available on this page.');
+        if (!config.apiKey) throw new FeedbackError('CONFIGURATION', 'Enter your Anthropic API key in Feedback settings.');
+        const Anthropic = await load();
+        const client = new Anthropic(claudeOptions(config.apiKey, new URL(base).origin, dependencies.fetch));
+        const fallback = claudeFallback.test(config.model);
+        let images = activeMessages.some(m => Array.isArray(m.content) && m.content.some(p => p.type === 'image_url'));
+        let effort = loadCapability('effort') !== 'unsupported';
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const params = { model: config.model, max_tokens: options.maxTokens ?? (options.generation ? 32000 : dependencies.maxTokens ?? 16000), ...claudeRequest(activeMessages) };
+          if (!params.system) delete params.system;
+          if (effort) params.output_config = { effort: options.generation ? 'medium' : 'low' };
+          if (fallback) Object.assign(params, { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
+          let message;
+          try {
+            // Same bounds as the chat/completions stream (P01/P02): the idle limit renews
+            // on each event (a ping included, the SDK does not expose it apart), and the
+            // reply ends after the deadline in all.
+            arm(limits.idleMs, 'idle');
+            clearTimeout(deadline);
+            deadline = setTimeout(() => { timedOut = 'deadline'; controller.abort(); }, limits.deadlineMs);
+            const stream = (fallback ? client.beta.messages : client.messages).stream(params, { signal: controller.signal });
+            stream.on('streamEvent', () => arm(limits.idleMs, 'idle'));
+            message = await stream.finalMessage();
+          } catch (error) {
+            if (error instanceof Anthropic.BadRequestError) {
+              if (effort && /effort|output_config/i.test(error.message)) { effort = false; saveCapability('unsupported', 'effort'); continue; }
+              if (images && options.imageFallback === 'text') {
+                activeMessages = activeMessages.map(m => ({ ...m, content: Array.isArray(m.content) ? m.content.filter(p => p.type === 'text').map(p => p.text).join('\n') : m.content })); images = false; continue;
+              }
+              if (images) throw new FeedbackError('IMAGE_UNSUPPORTED', 'The provider rejected this image request. Choose a vision-capable model.');
+            }
+            // Aborts, timeouts and connection failures are reported by complete().
+            if (error instanceof Anthropic.APIError && error.status) throw new FeedbackError('HTTP', 'API ' + error.status + ': ' + String(error.message).slice(0, 300));
+            throw error;
+          }
+          if (effort) saveCapability('supported', 'effort');
+          if (message.stop_reason === 'refusal') throw new FeedbackError('REFUSAL', 'Claude declined this request' + (message.stop_details?.category ? ' (' + message.stop_details.category + ')' : '') + '. Rephrase the response or choose another model.');
+          if (message.stop_reason === 'max_tokens') throw new FeedbackError('TRUNCATED', 'The provider cut the feedback short. Try a different model.');
+          const text = message.content.filter(b => b.type === 'text').map(b => b.text).join('');
+          if (text.length > limits.maxText) throw tooLong();
+          if (!text.trim()) throw new FeedbackError('EMPTY', 'The provider returned no feedback.');
+          return text.trim();
+        }
+        throw new FeedbackError('COMPATIBILITY', 'The provider rejected the supported request formats.');
+      }
       async function once(correction) {
         let activeMessages = originalMessages.map(m => ({ ...m }));
         // One system message, first: chat templates such as Qwen's reject a
         // second one ("System message must be at the beginning").
         if (correction && activeMessages[0]?.role === 'system' && typeof activeMessages[0].content === 'string') activeMessages[0].content += '\n\n' + correction;
         else if (correction) activeMessages.unshift({ role: 'system', content: correction });
+        if (isClaude(base)) return claudeOnce(activeMessages);
         let optional = policy.hasOptionalBody && loadCapability() !== 'unsupported';
         let images = activeMessages.some(m => Array.isArray(m.content));
         let tokenField = 'max_tokens';
@@ -500,5 +573,5 @@
     }, complete, buildPrompt,
       loadCapability, saveCapability };
   }
-  return { version: VERSION, shippedPolicies, resolvePolicy, resolveGenerationPolicy, explainPolicy, applyPolicy, FeedbackError, normalizeRequest, buildMessages, buildPrompt, modelPolicy, createClient };
+  return { version: VERSION, shippedPolicies, resolvePolicy, resolveGenerationPolicy, explainPolicy, applyPolicy, FeedbackError, normalizeRequest, buildMessages, buildPrompt, modelPolicy, createClient, isClaude, claudeOptions };
 });

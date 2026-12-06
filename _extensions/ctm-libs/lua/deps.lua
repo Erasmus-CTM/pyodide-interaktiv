@@ -92,7 +92,7 @@ return function(ctm)
     local dependency = {}
     for key, value in pairs(spec) do dependency[key] = value end
     dependency.version = spec.version or ctm.version
-    for _, kind in ipairs({"scripts", "stylesheets"}) do
+    for _, kind in ipairs({"scripts", "stylesheets", "resources"}) do
       if spec[kind] then
         local files = {}
         for _, file in ipairs(spec[kind]) do

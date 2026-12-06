@@ -2,10 +2,14 @@
 
 ## Unreleased (2.0.0 with step 8)
 
-- The shipped ctm-libs is the CTM Assessment 1.0 review head fbb721e (bounded AI
+- The shipped ctm-libs is the CTM Assessment 1.0 review head e4bb707 (bounded AI
   feedback streams, `ctm-assessment: exam`, the STACK local-build stop, one
   installation per page by code identity). The stale
   `.github/ctm-libs-target.json` is gone; the report reads the source record.
+- With ctm-libs' shared settings dialog the page shows one gear: the status
+  row's. It opens the shared dialog (`CTMSettings.mount`), and the manual-save
+  choice is its own section there. Without `mount` (older ctm-libs) the
+  previous behaviour stays.
 
 ## 1.10.0 — Shared saved cells (phase B6)
 
