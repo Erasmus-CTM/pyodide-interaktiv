@@ -1,0 +1,32 @@
+---
+title: "Predict, run, explain"
+format: html
+filters: [_filters/example-source.lua, pyodide-interaktiv]
+ai-feedback:
+  mode: copy
+pyodide:
+  feedback: true
+---
+
+What will this program print? Make a prediction before you run it, then fix the
+loop. Open the source to adapt the task to a calculation from your own subject.
+
+**Feedback** prepares a message to paste into an AI chat. If your course has
+feedback set up on the page, you can receive the reply here instead.
+
+
+## Print a total
+
+Complete the loop to add all the values and print their total, without using
+`sum()`.
+
+```{pyodide-python}
+#| task: Use a loop to add all the values and print their total without using sum().
+values = [3, 5, 2]
+total = 0
+for value in values:
+    total = value  # TODO: preserve the earlier values
+print(total)
+```
+
+Choose Run to execute your draft, then Feedback for guidance.
