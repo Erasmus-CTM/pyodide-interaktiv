@@ -307,10 +307,11 @@
   // Models that take the server-side refusal fallback (another model answers
   // when a safety classifier declines).
   const claudeFallback = /^claude-(?:fable-5-[12]|opus-5(?:-5)?|sonnet-5-5)$/;
+  // maxRetries 0: a failed request is reported, never silently repeated (docs/api.md).
   // The key goes in x-api-key: API keys sent as Authorization: Bearer were not
   // accepted from a browser in testing (api.anthropic.com asked for x-api-key).
   function claudeOptions(apiKey, baseURL, fetch) {
-    return { apiKey: null, defaultHeaders: { 'X-Api-Key': apiKey }, baseURL, dangerouslyAllowBrowser: true, ...(fetch ? { fetch } : {}) };
+    return { apiKey: null, defaultHeaders: { 'X-Api-Key': apiKey }, baseURL, dangerouslyAllowBrowser: true, maxRetries: 0, ...(fetch ? { fetch } : {}) };
   }
   function claudePart(part) {
     if (part.type !== 'image_url') return part;
@@ -443,7 +444,7 @@
         if (!ended && !finish) throw new FeedbackError('STREAM_INCOMPLETE', 'The provider’s reply broke off before it was complete.');
         return { choices: [{ message: { content }, finish_reason: finish }] };
       }
-      // Always streamed, like long calls above: each event renews the time budget.
+      // Always streamed, like long calls above: each stream event renews the idle limit.
       // Effort keeps feedback quick (thinking is on by default on Claude 5); a
       // model without effort rejects it once and is then asked without.
       async function claudeOnce(activeMessages) {
@@ -460,17 +461,30 @@
           if (!params.system) delete params.system;
           if (effort) params.output_config = { effort: options.generation ? 'medium' : 'low' };
           if (fallback) Object.assign(params, { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
-          let message;
+          let message, over = false, stream;
           try {
-            // Same bounds as the chat/completions stream (P01/P02): the idle limit renews
-            // on each event (a ping included, the SDK does not expose it apart), and the
-            // reply ends after the deadline in all.
+            // Same bounds as the chat/completions stream (P01/P02). The idle limit renews
+            // on each stream event (the SDK drops `ping` before it emits one, so a
+            // provider that sends only pings times out as idle), and the reply ends after
+            // the deadline in all. The wait is raced against the abort, so a body that
+            // ignores the abort cannot keep the request waiting.
             arm(limits.idleMs, 'idle');
             clearTimeout(deadline);
             deadline = setTimeout(() => { timedOut = 'deadline'; controller.abort(); }, limits.deadlineMs);
-            const stream = (fallback ? client.beta.messages : client.messages).stream(params, { signal: controller.signal });
+            stream = (fallback ? client.beta.messages : client.messages).stream(params, { signal: controller.signal });
             stream.on('streamEvent', () => arm(limits.idleMs, 'idle'));
-            message = await stream.finalMessage();
+            stream.on('text', (_, snapshot) => { if (!over && snapshot.length > limits.maxText) { over = true; stream.abort(); } });
+            const stopped = new Promise((resolve, reject) => {
+              if (controller.signal.aborted) reject(new Error('aborted'));
+              controller.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+            });
+            stopped.catch(() => {});
+            const finished = stream.finalMessage();
+            finished.catch(() => {});
+            message = await Promise.race([finished, stopped]);
+            if (over) throw tooLong();
+            // A close before message_stop leaves a message without a stop reason.
+            if (message.stop_reason == null) throw new FeedbackError('STREAM_INCOMPLETE', 'The provider’s reply broke off before it was complete.');
           } catch (error) {
             if (error instanceof Anthropic.BadRequestError) {
               if (effort && /effort|output_config/i.test(error.message)) { effort = false; saveCapability('unsupported', 'effort'); continue; }
@@ -479,10 +493,13 @@
               }
               if (images) throw new FeedbackError('IMAGE_UNSUPPORTED', 'The provider rejected this image request. Choose a vision-capable model.');
             }
+            if (over) throw tooLong();
+            if (error instanceof FeedbackError) throw error;
+            if (!controller.signal.aborted && !(error instanceof Anthropic.APIError) && /(?:stream|request) ended without/i.test(String(error?.message))) throw new FeedbackError('STREAM_INCOMPLETE', 'The provider’s reply broke off before it was complete.');
             // Aborts, timeouts and connection failures are reported by complete().
             if (error instanceof Anthropic.APIError && error.status) throw new FeedbackError('HTTP', 'API ' + error.status + ': ' + String(error.message).slice(0, 300));
             throw error;
-          }
+          } finally { if (stream && !stream.ended) { try { stream.abort(); } catch {} } }
           if (effort) saveCapability('supported', 'effort');
           if (message.stop_reason === 'refusal') throw new FeedbackError('REFUSAL', 'Claude declined this request' + (message.stop_details?.category ? ' (' + message.stop_details.category + ')' : '') + '. Rephrase the response or choose another model.');
           if (message.stop_reason === 'max_tokens') throw new FeedbackError('TRUNCATED', 'The provider cut the feedback short. Try a different model.');
