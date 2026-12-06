@@ -8,11 +8,6 @@
 // module qpyodide-feedback.js – it attaches to the anchor created here,
 // `#qpyodide-status-message-area`.
 
-// Publish the decision immediately, before the engine module and other
-// consumers. Waiting for initial UI never depends on Python/setup/startup cells.
-let qpyodideAllowStartup;
-globalThis.qpyodideCoiSettled = new Promise((resolve) => { qpyodideAllowStartup = resolve; });
-
 // Declare startup message element globally
 globalThis.qpyodideStartupMessage = document.createElement("p");
 
@@ -28,10 +23,6 @@ globalThis.qpyodideStartupMessage = document.createElement("p");
 // qpyodide-cell-classes.js).
 function qpyodideSetInputState(kind) {
   globalThis.qpyodideInputState = kind;
-  if (kind !== "check") {
-    globalThis.qpyodideCoiCanStart = true;
-    qpyodideAllowStartup();
-  }
   window.dispatchEvent(new CustomEvent("qpyodide-input-state", { detail: kind }));
 }
 globalThis.qpyodideInputAvailable = () => globalThis.qpyodideInputState === "ok";
@@ -42,14 +33,11 @@ qpyodideSetInputState(globalThis.crossOriginIsolated ? "ok" : "check");
 // happening mid-input and discarding code already typed.
 let qpyodideUserInteracted = false;
 ["keydown", "pointerdown", "input"].forEach((evt) =>
-  window.addEventListener(evt, () => {
-      qpyodideUserInteracted = true;
-      if (globalThis.qpyodideInputState === "check") qpyodideSetInputState("needs-reload");
-    },
+  window.addEventListener(evt, () => { qpyodideUserInteracted = true; },
     { capture: true, passive: true }));
 
-// Automatic check reload: when coi-serviceworker.js is ready and initial UI
-// has settled, reload once automatically so
+// Automatic check reload: as soon as coi-serviceworker.js has registered
+// the service worker (event "coi-sw-ready"), reload once automatically so
 // that input() (SharedArrayBuffer) becomes available – unless the user is
 // already typing somewhere at that moment, in which case it's skipped for
 // this session (no loss of unsaved code). Runs independently of the
@@ -59,113 +47,18 @@ let qpyodideUserInteracted = false;
 console.log("[qpyodide-coi] initial state: " + globalThis.qpyodideInputState +
   " (crossOriginIsolated=" + globalThis.crossOriginIsolated + ")");
 
-// The check reload, and what the page concludes when it did not help. The
-// rules, in one place:
-//  - A reload of this tab within 2 minutes of the check reload is recorded in
-//    sessionStorage (qpyodide-coi-reload-sent, with a count).
-//  - coi-serviceworker.js (ctm-libs, unchanged) ends the check from the
-//    navigation type "reload". WebKit reports a reload by location.reload()
-//    as "navigate" (seen in Playwright's WebKit, which cannot isolate with
-//    COEP credentialless either): the page was not marked unavailable,
-//    registered the worker again, got "ready" again and reloaded again,
-//    every two seconds for as long as the tab stayed open.
-//  - So a page that is ready, not isolated, and finds the record fresh
-//    concludes itself: if the worker controls it, the check failed and
-//    input() is unavailable here. If the worker does not control it (a hard
-//    reload, Ctrl+Shift+R, bypasses the worker) the check has not failed: it
-//    reloads once more (never more than two reloads within the 2 minutes).
-//  - The conclusion is kept in localStorage (qpyodide-coi-check-failed, the
-//    time) for 24 hours, then the check reload is made once more: one failure
-//    on a first visit must not switch input() and Stop off for good. The
-//    permanent verdict of coi-serviceworker.js (qpyodide-coi-unavailable-
-//    <origin>) is left alone. A page that is isolated (the server's COOP/COEP
-//    headers, as in an exam build, or the worker) deletes the conclusion.
-const QPYODIDE_COI_SENT = "qpyodide-coi-reload-sent";
-const QPYODIDE_COI_COUNT = "qpyodide-coi-reload-count";
-const QPYODIDE_COI_FAILED = "qpyodide-coi-check-failed";
-const QPYODIDE_COI_RECENT_MS = 120000;
-const QPYODIDE_COI_FAILED_MS = 24 * 60 * 60 * 1000;
-
-if (globalThis.crossOriginIsolated) {
-  try { localStorage.removeItem(QPYODIDE_COI_FAILED); } catch (ex) { /* blocked */ }
-} else {
-  function qpyodideReloadsRecently() {
-    try {
-      const sent = Number(sessionStorage.getItem(QPYODIDE_COI_SENT));
-      if (!(sent > 0 && Date.now() - sent < QPYODIDE_COI_RECENT_MS)) return 0;
-      return Math.max(1, Number(sessionStorage.getItem(QPYODIDE_COI_COUNT)) || 1);
-    } catch (ex) { return 0; /* blocked */ }
-  }
-  function qpyodideCheckFailedRecently() {
-    try {
-      const failed = Number(localStorage.getItem(QPYODIDE_COI_FAILED));
-      return failed > 0 && Date.now() - failed < QPYODIDE_COI_FAILED_MS;
-    } catch (ex) { return false; /* blocked */ }
-  }
-  let qpyodideReloadWaiting = false;
-  let qpyodideReloadCommitted = false;
-  let qpyodideReloadTimer = null;
-  const QPYODIDE_COI_UI_DEADLINE_MS = 30000;
-
-  function qpyodideReloadEligible() {
+if (!globalThis.crossOriginIsolated) {
+  function qpyodideHandleCoiReady() {
     if (qpyodideUserInteracted) {
       console.log("[qpyodide-coi] ready, but the user has already interacted – reload skipped.");
       qpyodideSetInputState("needs-reload");
-      return null;
+      return;
     }
-    if (qpyodideCheckFailedRecently()) {
-      console.log("[qpyodide-coi] the check reload did not isolate this origin within the last 24 hours – input() is unavailable here.");
-      qpyodideSetInputState("unavailable");
-      return null;
-    }
-    const reloads = qpyodideReloadsRecently();
-    const controlled = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
-    if (reloads && (controlled || reloads >= 2)) {
-      console.log("[qpyodide-coi] reloaded a moment ago and still not isolated – input() is unavailable here.");
-      try { localStorage.setItem(QPYODIDE_COI_FAILED, String(Date.now())); } catch (ex) { /* blocked */ }
-      qpyodideSetInputState("unavailable");
-      return null;
-    }
-    return reloads;
-  }
-  function qpyodideKeepCurrentDocument() {
-    qpyodideReloadWaiting = false;
-    clearTimeout(qpyodideReloadTimer);
-    qpyodideSetInputState("needs-reload");
-  }
-  function qpyodideHandleCoiReady() {
-    if (globalThis.qpyodideCoiCanStart || qpyodideReloadWaiting || qpyodideReloadCommitted || qpyodideReloadEligible() === null) return;
-    qpyodideReloadWaiting = true;
-    // A deadline cancels automatic navigation; it is never a delayed reload.
-    // Slow/broken UI stays usable and Python may start without shared buffers.
-    qpyodideReloadTimer = setTimeout(() => {
-      console.log("[qpyodide-coi] initial UI did not settle in 30s – automatic reload skipped.");
-      qpyodideKeepCurrentDocument();
-    }, QPYODIDE_COI_UI_DEADLINE_MS);
-    Promise.resolve().then(() => MathExerciseRuntime.whenInitialUIReady()).then(() => {
-      if (!qpyodideReloadWaiting) return;
-      qpyodideReloadWaiting = false;
-      clearTimeout(qpyodideReloadTimer);
-      // Input during the wait must prevent both navigation and reload flags.
-      const reloads = qpyodideReloadEligible();
-      if (reloads === null) return;
-      qpyodideReloadCommitted = true;
-      console.log("[qpyodide-coi] initial UI ready – triggering reload.");
-      try {
-        sessionStorage.setItem("qpyodide-coi-reload-pending", "1");
-        sessionStorage.setItem(QPYODIDE_COI_SENT, String(Date.now()));
-        sessionStorage.setItem(QPYODIDE_COI_COUNT, String(reloads + 1));
-      } catch (ex) { /* blocked */ }
-      location.reload();
-      // Do not release Python in the document being replaced.
-    }, (error) => {
-      console.error("qpyodide: initial UI failed before isolation reload", error);
-      if (qpyodideReloadWaiting) qpyodideKeepCurrentDocument();
-    });
+    console.log("[qpyodide-coi] ready – triggering reload.");
+    try { sessionStorage.setItem("qpyodide-coi-reload-pending", "1"); } catch (ex) { /* blocked */ }
+    location.reload();
   }
   function qpyodideHandleCoiUnavailable() {
-    qpyodideReloadWaiting = false;
-    clearTimeout(qpyodideReloadTimer);
     console.log("[qpyodide-coi] unavailable.");
     qpyodideSetInputState("unavailable");
   }
@@ -208,7 +101,9 @@ globalThis.qpyodideSetInteractiveButtonState = function(buttonText, enableCodeBu
     btn.disabled = !enableCodeButton ||
       (btn.dataset.needsInput === "1" && !globalThis.qpyodideInputAvailable());
   });
-  // Feedback and its cancellation lifecycle are independent of Python startup.
+  document.querySelectorAll(".qpyodide-button-feedback").forEach((btn) => {
+    btn.disabled = !enableCodeButton;
+  });
 }
 
 // Update the status message in non-interactive (output/setup) cells

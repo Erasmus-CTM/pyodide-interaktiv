@@ -13,12 +13,6 @@ globalThis.qpyodideInstallPythonPackagesList = [{{INSTALLPYTHONPACKAGESLIST}}];
 // Check to see if we have an empty array, if we do set to skip the installation.
 globalThis.qpyodideSetupPythonPackages = !(qpyodideInstallPythonPackagesList.indexOf("") !== -1);
 
-// Automatically preload the HTTP shim and plotting packages? Defaults to true.
-// Explicit pyodide: packages entries still install when this is false.
-globalThis.qpyodidePreloadPackages = {{PRELOADPACKAGES}};
-globalThis.qpyodideExamOutput = {{EXAMOUTPUT}};
-globalThis.qpyodideStopAfter = {{STOPAFTER}};
-
 // Display a startup message?
 globalThis.qpyodideShowStartupMessage = {{SHOWSTARTUPMESSAGE}};
 
@@ -32,17 +26,10 @@ globalThis.qpyodideCustomizedPyodideOptions = {
   }
 }
 
-// Interactive plot backend ----
-//
-// "webagg" (Pyodide 0.28+), "html5-canvas" (an older Pyodide pinned via
-// `pyodide: base-url:`) or "auto" (the base URL names no version; decided
-// from the loaded Pyodide). See qpyodide-canvas-plots.js.
-globalThis.qpyodideCanvasBackend = "{{CANVASBACKEND}}";
-
 // UI language for this render pass ----
 //
-// Set by the Lua filter (ctm.locale: `pyodide: lang:`, `ctm-assessment: lang:`,
-// Quarto's own `lang:`): a language of the catalogue (en, de, sv, nb, da).
+// Set by the Lua filter from `pyodide: lang:` or Quartos own `lang:`.
+// qpyodide-locales.js picks the matching translation table from this value.
 globalThis.qpyodideLang = "{{LANG}}";
 
 // Store cell data
@@ -56,13 +43,10 @@ globalThis.qpyodideCellDetails = {{QPYODIDECELLDETAILS}};
 //           Can be changed by the user in the settings panel.
 // hints   : progressive hints – the hint level rises with each click of the
 //           Feedback button on the same cell.
-// uiLanguage : the language of the feedback interface and of the feedback
-//              (this extension's interface language).
 globalThis.qpyodideFeedbackOptions = {
   enabled: {{FEEDBACKENABLED}},
   storage: "{{FEEDBACKSTORAGE}}",
-  hints: {{FEEDBACKHINTS}},
-  uiLanguage: "{{LANG}}"
+  hints: {{FEEDBACKHINTS}}
 };
 
 // Local-storage autosave feature settings ----

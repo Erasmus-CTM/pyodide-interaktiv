@@ -1,7 +1,7 @@
 title: pyodide-interaktiv
-author: CTM team
-version: 1.10.0
-quarto-required: ">=1.8.27"
+author: CTM Workshop
+version: 1.6.1
+quarto-required: ">=1.4.549"
 contributes:
   filters:
     - qpyodide.lua
