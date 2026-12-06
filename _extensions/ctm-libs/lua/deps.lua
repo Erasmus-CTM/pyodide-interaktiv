@@ -56,12 +56,16 @@ return function(ctm)
     return manifest and pandoc.path.directory(manifest) or nil
   end
 
-  -- What the page's source uses: `.ai-feedback` activities and `.jsxgraph` blocks.
+  -- What the page's source uses: `.ai-feedback` activities, `.jsxgraph`
+  -- blocks and STACK questions (`.stack-question` blocks, ctm-stack).
   function M.uses(doc)
     local used = {}
     doc.blocks:walk({
       Div = function(div) if div.classes:includes("ai-feedback") then used["ai-feedback"] = true end end,
-      CodeBlock = function(block) if block.classes:includes("jsxgraph") then used.jsxgraph = true end end,
+      CodeBlock = function(block)
+        if block.classes:includes("jsxgraph") then used.jsxgraph = true end
+        if block.classes:includes("stack-question") then used.stack = true end
+      end,
     })
     return used
   end
@@ -88,7 +92,7 @@ return function(ctm)
     local dependency = {}
     for key, value in pairs(spec) do dependency[key] = value end
     dependency.version = spec.version or ctm.version
-    for _, kind in ipairs({"scripts", "stylesheets"}) do
+    for _, kind in ipairs({"scripts", "stylesheets", "resources"}) do
       if spec[kind] then
         local files = {}
         for _, file in ipairs(spec[kind]) do
