@@ -116,6 +116,25 @@ test('the frame is pinged after every load, and a load that nothing answers remo
   dom.window.close();
 });
 
+test('answers to pings may arrive out of order: the latest one answered counts', async () => {
+  const {dom, w, target} = page();
+  await w.qpyodideRenderHtmlOutput(target, 'a');
+  const frame = target.querySelector('iframe');
+  const token = tokenOf(frame);
+  const pings = [];
+  frame.contentWindow.postMessage = data => pings.push(data);
+  await new Promise(resolve => setTimeout(resolve, 200));
+  const before = pings.length;
+  frame.dispatchEvent(new w.Event('load'));
+  frame.dispatchEvent(new w.Event('load'));
+  const [first, second] = [pings[before].id, pings[before + 1].id];
+  for (const id of [second, first]) message(w, {protocol: 'qpyodide-html-output', version: 1, type: 'ready', id, token}, frame.contentWindow);
+  for (let id = 1; id < first; id++) message(w, {protocol: 'qpyodide-html-output', version: 1, type: 'ready', id, token}, frame.contentWindow);
+  await new Promise(resolve => setTimeout(resolve, 3200));
+  assert.equal(target.querySelectorAll('iframe').length, 1, 'answered, so it stays');
+  dom.window.close();
+});
+
 test('the frame document answers pings, reports sizes with the token, notes refused loads and carries icons for the player', async () => {
   const {dom, w, target} = page();
   await w.qpyodideRenderHtmlOutput(target, '<p>x</p>');
