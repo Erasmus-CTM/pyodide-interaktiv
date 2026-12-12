@@ -2,6 +2,13 @@
 
 ## Unreleased (2.0.0 with step 8)
 
+- **Notices and the upstream licence** (no behaviour change). `docs/acknowledgements.md` no longer says that upstream
+  `coatless-quarto/pyodide` has no licence: since its commit 9217dc9 (6 November 2026) it is AGPL-3.0-or-later with a Quarto Rendered
+  Output Exception, "Copyright (C) 2023-2026 James J Balamuta". `NOTICE` carries that notice, lists the files that have upstream
+  names with the closest upstream revision of each, and lists the third-party files of the shipped ctm-libs copy (coi-serviceworker.js,
+  MIT, Copyright (c) 2021 Guido Zuidhof; the packages bundled in `anthropic-sdk.js`). `LICENSES/` holds their licence texts.
+  `tests/notices.test.cjs` keeps these in step.
+
 - The shipped ctm-libs is the CTM Assessment 1.0 review head 3916076 (bounded AI
   feedback streams, `ctm-assessment: exam`, the STACK local-build stop, one
   installation per page by code identity). The stale
