@@ -39,6 +39,7 @@ async function open(examOutput = false) {
   await page.goto(origin + '/');
   await page.evaluate(exam => {
     if (exam) globalThis.qpyodideExamOutput = true;
+    document.cookie = 'hostcookie=secret; path=/';
     localStorage.setItem('ai-feedback-config-v1', JSON.stringify({mode: 'api', apiKey: 'sk-PREVIOUS-USER-KEY'}));
     localStorage.setItem('ctm|1|course|page|ex1', JSON.stringify({result: {status: 'wrong', score: 0}}));
     globalThis.render = html => qpyodideRenderHtmlOutput(document.getElementById('cells'), html);
@@ -78,7 +79,9 @@ await check('a script in the output cannot read or change the page, its storage 
   await frame.waitForSelector('#probe[data-out]', {state: 'attached'});
   const out = JSON.parse(await frame.evaluate(() => document.getElementById('probe').getAttribute('data-out')));
   // (The attempts to navigate the page may throw or be ignored, by engine: the page's address is checked below.)
-  for (const name of ['parentStorage', 'parentRecord', 'parentDocument', 'topDocument', 'ownStorage', 'ownSession', 'ownCookie', 'parentWrite']) {
+  // (A sandboxed document without allow-same-origin gets an error, or in WebKit an empty string, for document.cookie: never the page's cookie.)
+  assert.ok(/^blocked:/.test(out.ownCookie) || out.ownCookie === '', 'cookie: ' + out.ownCookie);
+  for (const name of ['parentStorage', 'parentRecord', 'parentDocument', 'topDocument', 'ownStorage', 'ownSession', 'parentWrite']) {
     assert.match(out[name], /^blocked:/, name + ' -> ' + out[name]);
   }
   assert.equal(out.origin, 'null', 'an opaque origin');
@@ -100,7 +103,7 @@ await check('rich output still works: styled HTML, a table, svg, an image, and s
   assert.equal(await frame.locator('h3').innerText(), 'Title');
   assert.equal(await frame.locator('td').count(), 2);
   assert.equal(await frame.locator('svg circle').count(), 1);
-  assert.equal(await frame.locator('#pic').evaluate(img => img.complete && img.naturalWidth), 1);
+  await frame.waitForFunction(() => { const img = document.getElementById('pic'); return img.complete && img.naturalWidth === 1; }, null, {timeout: 10000});
   assert.equal(await frame.locator('#made').innerText(), 'drawn by script');
   assert.equal(await frame.locator('h3').evaluate(el => getComputedStyle(el).color), 'rgb(1, 2, 3)');
   await context.close();
