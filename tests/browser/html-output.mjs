@@ -95,7 +95,7 @@ await check('a script in the output cannot read or change the page, its storage 
 
 await check('rich output still works: styled HTML, a table, svg, an image, and script that draws', async () => {
   const {context, page} = await open();
-  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==';
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
   await page.evaluate(([html]) => render(html), [`<h3 style="color:rgb(1,2,3)">Title</h3><table><tr><td>a</td><td>b</td></tr></table>
     <svg width="40" height="40"><circle cx="20" cy="20" r="10" fill="red"/></svg><img id="pic" src="data:image/png;base64,${png}" width="10" height="10">
     <div id="made"></div><script>document.getElementById('made').textContent = 'drawn by script';</script>`]);
