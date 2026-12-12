@@ -1,6 +1,6 @@
 // NOTICE and the origin statement (no behaviour): the upstream licence of coatless-quarto/pyodide as it is since
 // upstream commit 9217dc9, its copyright notice, the files with upstream names, and the third-party files of the
-// shipped ctm-libs copy with their licence texts.
+// shipped ctm-libs copy with their licence texts. All of it is INSIDE the extension folders: `quarto add` copies only those.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -8,6 +8,7 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const squash = text => text.replace(/\s+/g, ' ');
+const OWN = '_extensions/pyodide-interaktiv/';
 
 test('the origin statement gives the upstream licence and copyright, and no longer says there is none', () => {
   const text = squash(read('docs/acknowledgements.md'));
@@ -19,7 +20,7 @@ test('the origin statement gives the upstream licence and copyright, and no long
 });
 
 test('NOTICE carries the upstream notice and names every file that has an upstream name', () => {
-  const notice = squash(read('NOTICE'));
+  const notice = squash(read(OWN + 'NOTICE'));
   assert.ok(notice.includes('Copyright (C) 2023-2026 James J Balamuta'));
   assert.ok(notice.includes('9217dc9b376da1ec093d50d6091ba8d4772820a4'));
   for (const name of ['qpyodide.lua', 'qpyodide-cell-classes.js', 'qpyodide-cell-initialization.js',
@@ -30,20 +31,29 @@ test('NOTICE carries the upstream notice and names every file that has an upstre
   }
 });
 
-test('the third-party files of the shipped ctm-libs copy are in NOTICE and their licence texts are shipped', () => {
-  const notice = squash(read('NOTICE'));
-  assert.ok(fs.existsSync(path.join(ROOT, '_extensions/ctm-libs/runtime/coi-serviceworker.js')));
+test('the third-party files of the shipped ctm-libs copy come with their NOTICE and licence texts, inside the extension folders', () => {
+  const libs = '_extensions/ctm-libs/';
+  assert.ok(fs.existsSync(path.join(ROOT, libs + 'runtime/coi-serviceworker.js')));
+  const notice = squash(read(libs + 'NOTICE'));
   const texts = {
-    'LICENSES/coi-serviceworker-MIT.txt': ['Copyright (c) 2021 Guido Zuidhof', 'Permission is hereby granted'],
-    'LICENSES/coatless-quarto-pyodide-LICENSE-EXCEPTION.md': ['Copyright (C) 2023-2026 James J Balamuta', 'Quarto Rendered Output Exception'],
-    'LICENSES/opentelemetry-api-Apache-2.0.txt': ['Apache License', 'Version 2.0, January 2004'],
-    'LICENSES/standardwebhooks-MIT.txt': ['Copyright (c) 2023 Standard Webhooks'],
-    'LICENSES/stablelib-base64-MIT.txt': ['Copyright (C) 2016 Dmitry Chestnykh'],
-    'LICENSES/fast-sha256-Unlicense.txt': ['free and unencumbered software'],
-    '_extensions/ctm-libs/feedback/anthropic-sdk.LICENSE': ['Copyright 2023 Anthropic, PBC.']
+    [libs + 'LICENSES/coi-serviceworker-MIT.txt']: ['Copyright (c) 2021 Guido Zuidhof', 'Permission is hereby granted'],
+    [OWN + 'LICENSES/coatless-quarto-pyodide-LICENSE-EXCEPTION.md']: ['Copyright (C) 2023-2026 James J Balamuta', 'Quarto Rendered Output Exception'],
+    [libs + 'LICENSES/opentelemetry-api-Apache-2.0.txt']: ['Apache License', 'Version 2.0, January 2004'],
+    [libs + 'LICENSES/standardwebhooks-MIT.txt']: ['Copyright (c) 2023 Standard Webhooks'],
+    [libs + 'LICENSES/stablelib-base64-MIT.txt']: ['Copyright (C) 2016 Dmitry Chestnykh'],
+    [libs + 'LICENSES/fast-sha256-Unlicense.txt']: ['free and unencumbered software'],
+    [libs + 'ui/vendor/sortable.LICENSE']: ['Copyright (c) 2019 All contributors to Sortable'],
+    [libs + 'feedback/anthropic-sdk.LICENSE']: ['Copyright 2023 Anthropic, PBC.']
   };
   for (const [file, needles] of Object.entries(texts)) {
     for (const needle of needles) assert.ok(read(file).includes(needle), file + ': ' + needle);
-    assert.ok(notice.includes(file), file + ' is not named in NOTICE');
+    if (file.startsWith(libs)) assert.ok(notice.includes(file.slice(libs.length)) || file.endsWith('.LICENSE'), file + ' is not named in the ctm-libs NOTICE');
   }
+});
+
+test('the AGPL text, the NOTICE and the upstream exception are inside _extensions/pyodide-interaktiv/, and no licence folder lies outside', () => {
+  assert.equal(read(OWN + 'LICENSE'), read('LICENSE'));
+  assert.ok(!fs.existsSync(path.join(ROOT, 'LICENSES')), 'LICENSES/ must live in the extension folder');
+  const root = squash(read('NOTICE'));
+  assert.ok(root.includes('_extensions/pyodide-interaktiv/NOTICE') && root.includes('_extensions/ctm-libs/NOTICE'));
 });

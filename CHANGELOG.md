@@ -6,8 +6,14 @@
   `coatless-quarto/pyodide` has no licence: since its commit 9217dc9 (6 November 2026) it is AGPL-3.0-or-later with a Quarto Rendered
   Output Exception, "Copyright (C) 2023-2026 James J Balamuta". `NOTICE` carries that notice, lists the files that have upstream
   names with the closest upstream revision of each, and lists the third-party files of the shipped ctm-libs copy (coi-serviceworker.js,
-  MIT, Copyright (c) 2021 Guido Zuidhof; the packages bundled in `anthropic-sdk.js`). `LICENSES/` holds their licence texts.
+  MIT, Copyright (c) 2021 Guido Zuidhof; the packages bundled in `anthropic-sdk.js`). The notices are inside the extension folders, because
+  `quarto add` copies only those: `_extensions/pyodide-interaktiv/` holds `NOTICE`, `LICENSE` (the AGPL) and `LICENSES/` (the upstream
+  exception), and the generated copy carries ctm-libs' own `NOTICE` and `LICENSES/`. The root `NOTICE` points to both.
   `tests/notices.test.cjs` keeps these in step.
+
+- **Re-sync with ctm-libs 4b93782** (ctm-libs PR #71, branch `docs/notices`; `python scripts/sync-ctm-libs.py <ctm-libs> --check` passes). The
+  generated copy now holds ctm-libs' `NOTICE` and `LICENSES/`, the vendored Sortable.js with its licence text, and the parsons input that
+  ctm-libs gained since 3916076. The sandboxed HTML output (PR #22) syncs ctm-libs #72: whichever of the two merges second needs a re-sync.
 
 - The shipped ctm-libs is the CTM Assessment 1.0 review head 3916076 (bounded AI
   feedback streams, `ctm-assessment: exam`, the STACK local-build stop, one

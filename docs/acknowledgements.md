@@ -18,9 +18,9 @@ by James Joseph Balamuta. Since upstream commit
 [`LICENSE-EXCEPTION.md`](https://github.com/coatless-quarto/pyodide/blob/main/LICENSE-EXCEPTION.md)),
 "Copyright (C) 2023-2026 James J Balamuta". Before that commit upstream had no LICENSE
 file. This fork was copied from upstream earlier, and the upstream commit it started from
-is not recorded; [`NOTICE`](../NOTICE) lists the files that carry upstream's names, with the
+is not recorded; [`NOTICE`](../_extensions/pyodide-interaktiv/NOTICE) lists the files that carry upstream's names, with the
 closest upstream revision of each, and carries the upstream copyright notice. The text of
-the exception is in [`LICENSES/coatless-quarto-pyodide-LICENSE-EXCEPTION.md`](../LICENSES/coatless-quarto-pyodide-LICENSE-EXCEPTION.md).
+the exception is in [`LICENSE-EXCEPTION`](../_extensions/pyodide-interaktiv/LICENSES/coatless-quarto-pyodide-LICENSE-EXCEPTION.md).
 
 Own additions and modifications by CTM team (including the Web Worker
 architecture, AI feedback, canvas plots, and multilingual support) are
@@ -30,6 +30,6 @@ licensed under the
 `coi-serviceworker.js` is based on
 [gzuidhof/coi-serviceworker](https://github.com/gzuidhof/coi-serviceworker),
 "Copyright (c) 2021 Guido Zuidhof", MIT license
-([`LICENSES/coi-serviceworker-MIT.txt`](../LICENSES/coi-serviceworker-MIT.txt)).
+([`LICENSES/coi-serviceworker-MIT.txt`](../_extensions/ctm-libs/LICENSES/coi-serviceworker-MIT.txt)).
 The other third-party material, with its copyright lines, licences and pins, is in
-[`NOTICE`](../NOTICE).
+[`NOTICE`](../_extensions/pyodide-interaktiv/NOTICE).
