@@ -144,8 +144,9 @@ local lang = "en"
 -- Whether the feedback button should be rendered at all
 local feedbackEnabled = "true"
 
--- Default persistence for the feedback configuration: "local" or "session"
-local feedbackStorage = "local"
+-- Default persistence for the feedback configuration: "session" (the tab) or "local"
+-- (remembered on the device, an explicit choice)
+local feedbackStorage = "session"
 
 -- Whether progressive hints (hint level rises with each click) are active
 local feedbackHints = "true"
@@ -386,7 +387,7 @@ end
 --   build-variant: full
 --   packages: ['matplotlib', 'pandas']
 --   feedback: true
---   feedback-storage: local
+--   feedback-storage: session
 --   feedback-hints: true
 -- ----
 -- ```

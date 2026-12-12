@@ -76,7 +76,7 @@ pyodide:
   build-variant: full
   show-startup-message: true
   feedback: true                 # show AI feedback buttons (default: true)
-  feedback-storage: local        # default: local | session
+  feedback-storage: session      # default: session | local
   feedback-hints: true           # progressive hints (default: true)
   pdf-fallback: false            # PDF/docx: highlight {pyodide-python} as plain Python (default: false)
   pdf-autoexec: false            # PDF/docx: actually run {pyodide-python} cells and show real output (default: false)
@@ -376,9 +376,21 @@ there's no duplicate output. `format="gif"` requires `Pillow` to be loaded
 
 ### Rich HTML output in general
 
-If a cell's last statement returns an HTML string, it's embedded as HTML –
-**including execution of embedded `<script>` tags**. `zeige_animation()`,
-`zeige_svg()`, and libraries like Plotly build on this.
+If a cell's last statement returns an HTML string, it's shown as HTML –
+**including execution of embedded `<script>` tags** – in a sandboxed frame
+(`<iframe sandbox="allow-scripts">` without `allow-same-origin`, built from `srcdoc`).
+`zeige_animation()`, `zeige_svg()` and the matplotlib animation player build on this.
+
+The frame is isolated from the page: a script in it cannot read or change the page's
+DOM, its storage (other components' saved answers, the AI-feedback settings), its
+cookies or its address, and it cannot navigate the page; a frame that navigates itself
+is removed. A Content-Security-Policy in the frame allows inline script and style and
+`data:`/`blob:` images, fonts and media, and **no network**: everything the output
+shows has to be inside the HTML. A library such as Plotly must be inlined
+(`include_plotlyjs=True`, several MB); a `<script src="https://…">` or an
+`<img src="https://…">` is refused. The frame's height follows its content through a
+message that the page accepts only from that frame (at most 10 000 px). Output mode
+`exam` shows returned HTML as literal text and creates no frame.
 
 ---
 
@@ -618,8 +630,11 @@ extra entry. The
 gear opens one shared settings dialog for all exercises on the page; copy-prompt
 mode is the default. Previously saved Pyodide credentials are offered for explicit
 import in that dialog. Settings storage follows `ai-feedback: storage:` when it
-is set, otherwise `pyodide: feedback-storage:` (default `local`; `session` keeps
-settings for one tab); learners can change it in the dialog.
+is set, otherwise `pyodide: feedback-storage:` (default `session`: the settings,
+the API key included, stay in the browser tab; `local` remembers them on the device
+and is an explicit choice); learners can change it in the dialog. A configuration
+that an earlier version saved in local storage is still read, and saving the dialog
+with "This tab" moves it to the tab.
 
 Supply `#| task: ...` for the assignment and optionally
 `#| feedback-context: context-id` for explicitly selected prose. Omitted feedback

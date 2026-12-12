@@ -78,7 +78,7 @@ test('1 and 0 keep their meaning, as YAML numbers and as strings; empty values a
   assert.equal(r.status, 0, r.stderr);
   const s = settings(dir, 'page.qmd');
   assert.equal(s.qpyodideShowStartupMessage, false);
-  assert.deepEqual({ ...s.qpyodideFeedbackOptions }, { enabled: true, storage: 'local', hints: false, uiLanguage: 'en' });
+  assert.deepEqual({ ...s.qpyodideFeedbackOptions }, { enabled: true, storage: 'session', hints: false, uiLanguage: 'en' });
   assert.equal(s.qpyodideLocalStorageOptions.enabled, true);
   assert.doesNotMatch(r.stderr, /must be true or false/);
 }));

@@ -245,41 +245,94 @@ function qpyodideRenderPlots(targetDiv, result, options) {
   globalThis.qpyodideCanvasUpgrade(targetDiv, pickles, options);
 }
 
+// Rich HTML output (an animation player, Plotly, zeige_svg()) runs in a
+// sandboxed frame, never in the page. A cell's HTML is the learner's (or the
+// author's) code: its scripts must not read this page's DOM, its storage
+// (other components' saved answers, the AI-feedback key) or cookies, or
+// navigate the page. The frame is `sandbox="allow-scripts"` WITHOUT
+// allow-same-origin, so the document has an opaque origin, and its `srcdoc`
+// carries a Content-Security-Policy that allows inline script and style and
+// data:/blob: images, but no network: everything it shows must be inside the
+// HTML (a library such as Plotly has to be inlined; a script src URL is
+// refused, which also keeps an exam page offline). The page never writes the
+// HTML into its own DOM. The frame reports its height by postMessage; the page
+// accepts a size only from that frame's own window, and nothing else.
+const QPYODIDE_HTML_PROTOCOL = "qpyodide-html-output";
+const QPYODIDE_HTML_VERSION = 1;
+const QPYODIDE_HTML_MAX_HEIGHT = 10000;
+const QPYODIDE_HTML_POLICY = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; " +
+  "img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; " +
+  "base-uri 'none'; frame-src 'none'; object-src 'none'";
+// Runs first in the frame (before the cell's HTML, which cannot remove it by
+// leaving a tag open) and sends the document's height whenever it changes.
+const QPYODIDE_HTML_REPORTER = "(function(){var last=-1,timer=0;" +
+  "function send(){timer=0;var h=Math.ceil(document.documentElement.getBoundingClientRect().height);" +
+  "if(h!==last){last=h;parent.postMessage({protocol:'" + QPYODIDE_HTML_PROTOCOL + "',version:" + QPYODIDE_HTML_VERSION +
+  ",type:'size',height:h},'*');}}" +
+  "function later(){if(!timer)timer=setTimeout(send,0);}" +
+  "if(typeof ResizeObserver==='function')new ResizeObserver(later).observe(document.documentElement);" +
+  "addEventListener('load',later);later();})();";
+const qpyodideHtmlFrames = new Set();
+
+function qpyodideHtmlFrameDocument(html, color) {
+  const text = /^rgba?\([0-9., %\/]+\)$/.test(color || "") ? "color:" + color + ";" : "";
+  return '<!doctype html><html><head><meta charset="utf-8">' +
+    '<meta http-equiv="Content-Security-Policy" content="' + QPYODIDE_HTML_POLICY + '">' +
+    "<style>html{" + text + "font:14px/1.4 system-ui,sans-serif}html,body{margin:0;padding:0}body{overflow-x:auto}</style>" +
+    "<script>" + QPYODIDE_HTML_REPORTER + "</script></head><body>" + html + "</body></html>";
+}
+
+// The one page-wide listener. A message counts only when its source is the
+// window of a frame this file made, its origin is the opaque one ("null"), and
+// it is exactly a size of the protocol; the height is clamped.
+function qpyodideHtmlMessage(event) {
+  const data = event.data;
+  if (event.origin !== "null" || !data || typeof data !== "object" || Array.isArray(data)) return;
+  if (data.protocol !== QPYODIDE_HTML_PROTOCOL || data.version !== QPYODIDE_HTML_VERSION || data.type !== "size") return;
+  if (typeof data.height !== "number" || !Number.isFinite(data.height) || data.height < 0) return;
+  for (const frame of qpyodideHtmlFrames) {
+    if (!frame.isConnected) { qpyodideHtmlFrames.delete(frame); continue; }
+    if (event.source && event.source === frame.contentWindow) {
+      frame.style.height = Math.min(Math.ceil(data.height), QPYODIDE_HTML_MAX_HEIGHT) + "px";
+      return;
+    }
+  }
+}
+
 /**
- * Renders rich HTML output – including execution of embedded <script>
- * tags (needed for the matplotlib to_jshtml player). The container must
- * already be attached to the document for this.
+ * Renders rich HTML output, scripts included (the matplotlib to_jshtml
+ * player needs them), in a sandboxed frame; see above. The container must
+ * already be attached to the document.
  */
 async function qpyodideRenderHtmlOutput(targetDiv, html) {
   if (globalThis.qpyodideExamOutput) {
     const pre = document.createElement('pre'); pre.textContent = html;
     targetDiv.appendChild(pre); return;
   }
+  if (!qpyodideHtmlFrames.listening) {
+    qpyodideHtmlFrames.listening = true;
+    window.addEventListener("message", qpyodideHtmlMessage);
+  }
   const wrapper = document.createElement("div");
   wrapper.className = "qpyodide-html-output";
   targetDiv.appendChild(wrapper);
-  wrapper.innerHTML = html;
-
-  // innerHTML doesn't execute scripts -> replace with executable clones.
-  // Order matters: a library loaded via src (e.g. d3) must finish loading
-  // before a following inline script uses it. So we go through them in
-  // order and wait for external scripts (errors don't block).
-  const scripts = Array.from(wrapper.querySelectorAll("script"));
-  for (const oldScript of scripts) {
-    const newScript = document.createElement("script");
-    for (const attr of oldScript.attributes) {
-      newScript.setAttribute(attr.name, attr.value);
-    }
-    newScript.textContent = oldScript.textContent;
-    const loaded = newScript.src
-      ? new Promise((resolve) => {
-          newScript.addEventListener("load", resolve, { once: true });
-          newScript.addEventListener("error", resolve, { once: true });
-        })
-      : null;
-    oldScript.replaceWith(newScript);
-    if (loaded) await loaded;
-  }
+  const frame = document.createElement("iframe");
+  frame.className = "qpyodide-html-frame";
+  frame.setAttribute("sandbox", "allow-scripts");
+  frame.setAttribute("referrerpolicy", "no-referrer");
+  frame.setAttribute("title", "Output");
+  frame.setAttribute("scrolling", "no");
+  // Also without the stylesheet: a frame has a default border and sits on the baseline.
+  frame.style.border = "0"; frame.style.display = "block"; frame.style.width = "100%"; frame.style.height = "150px";
+  let loads = 0;
+  frame.addEventListener("load", () => {
+    // The first load is the document made here; a second one means the cell's
+    // HTML navigated the frame (a meta refresh, a link, location): remove it.
+    if (++loads > 1) { qpyodideHtmlFrames.delete(frame); frame.remove(); console.warn("qpyodide: an HTML output tried to leave its frame and was removed"); }
+  });
+  qpyodideHtmlFrames.add(frame);
+  frame.srcdoc = qpyodideHtmlFrameDocument(String(html), getComputedStyle(wrapper).color);
+  wrapper.appendChild(frame);
 }
 
 // ---------------------------------------------------------------------------
