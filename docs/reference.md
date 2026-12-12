@@ -383,14 +383,27 @@ If a cell's last statement returns an HTML string, it's shown as HTML –
 
 The frame is isolated from the page: a script in it cannot read or change the page's
 DOM, its storage (other components' saved answers, the AI-feedback settings), its
-cookies or its address, and it cannot navigate the page; a frame that navigates itself
-is removed. A Content-Security-Policy in the frame allows inline script and style and
-`data:`/`blob:` images, fonts and media, and **no network**: everything the output
-shows has to be inside the HTML. A library such as Plotly must be inlined
-(`include_plotlyjs=True`, several MB); a `<script src="https://…">` or an
-`<img src="https://…">` is refused. The frame's height follows its content through a
-message that the page accepts only from that frame (at most 10 000 px). Output mode
-`exam` shows returned HTML as literal text and creates no frame.
+cookies or its address, and it cannot navigate the page. A Content-Security-Policy in
+the frame allows inline script and style and `data:`/`blob:` images, fonts and media,
+and **no network**: everything the output shows has to be inside the HTML. A library
+such as Plotly must be inlined (`include_plotlyjs=True`, several MB); a
+`<script src="https://…">` or an `<img src="https://…">` is refused, and the frame then
+shows one line, "External resources are not loaded; include libraries inline.". The
+matplotlib animation player (`to_jshtml`, `zeige_animation()`) asks for Font Awesome
+from a CDN; the frame draws the player's nine button icons itself, so the player looks
+the same offline and the line does not appear for it.
+
+The frame's height follows its content through a message that the page accepts only
+from that frame (its own window, with a token that only its document was given), up to
+10 000 px; a longer output (a table of thousands of rows) scrolls inside the frame, and
+a wide one scrolls sideways. The page pings the frame after every load, and the document
+made by the page answers; a frame that leaves that document (a meta refresh, a link,
+`location` set while the page was parsed or later) is not answered, is removed after a
+few seconds, and the cell says so. Output mode `exam` shows returned HTML as literal text
+and creates no frame.
+
+The test `tests/browser/html-output.mjs` runs in Chromium, Firefox and WebKit in CI
+(`html-output-browser`).
 
 ---
 

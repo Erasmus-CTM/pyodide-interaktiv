@@ -1,5 +1,7 @@
-// A cell's HTML output in Chromium, with the shipped renderer (audit part 2, F13).
+// A cell's HTML output in a real browser, with the shipped renderer (audit part 2, F13).
 //   node tests/browser/html-output.mjs        (needs Playwright; no network)
+//   BROWSER=firefox|webkit|chromium (default chromium); CHROMIUM_PATH names a Chromium binary
+// CI runs it in all three engines (Safe Exam Browser on macOS is WebKit).
 // The page is served from a real origin and holds what a script must not reach: an
 // AI-feedback key in localStorage, other components' records, a marker element.
 import assert from 'node:assert/strict';
@@ -8,10 +10,11 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {chromium} from 'playwright';
+import * as playwright from 'playwright';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const RENDERER = fs.readFileSync(path.join(ROOT, '_extensions/pyodide-interaktiv/qpyodide-cell-classes.js'), 'utf8');
+// RENDERER_FILE: another version of the renderer, to see what a test says about it (the tests of a fix fail on the version before it).
+const RENDERER = fs.readFileSync(process.env.RENDERER_FILE || path.join(ROOT, '_extensions/pyodide-interaktiv/qpyodide-cell-classes.js'), 'utf8');
 const PAGE = '<!doctype html><html><head><meta charset="utf-8"><title>host</title></head><body><main id="cells"></main>' +
   '<p id="host-marker">host page</p><script src="/renderer.js"></script></body></html>';
 
@@ -23,7 +26,9 @@ const server = http.createServer((request, response) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {});
+const engine = process.env.BROWSER || 'chromium';
+const browser = await playwright[engine].launch(engine === 'chromium' && process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {});
+console.log('browser: ' + engine + ' ' + browser.version());
 const failures = [];
 const check = async (name, run) => { try { await run(); console.log('ok   ' + name); } catch (error) { failures.push(name); console.log('FAIL ' + name + '\n' + (error.stack || error)); } };
 
@@ -72,7 +77,8 @@ await check('a script in the output cannot read or change the page, its storage 
   const {frame} = await frameOf(page);
   await frame.waitForSelector('#probe[data-out]', {state: 'attached'});
   const out = JSON.parse(await frame.evaluate(() => document.getElementById('probe').getAttribute('data-out')));
-  for (const name of ['parentStorage', 'parentRecord', 'parentDocument', 'topDocument', 'ownStorage', 'ownSession', 'ownCookie', 'parentWrite', 'parentLocation', 'topNavigation']) {
+  // (The attempts to navigate the page may throw or be ignored, by engine: the page's address is checked below.)
+  for (const name of ['parentStorage', 'parentRecord', 'parentDocument', 'topDocument', 'ownStorage', 'ownSession', 'ownCookie', 'parentWrite']) {
     assert.match(out[name], /^blocked:/, name + ' -> ' + out[name]);
   }
   assert.equal(out.origin, 'null', 'an opaque origin');
@@ -115,34 +121,115 @@ await check('the frame grows and shrinks with its content, up to a limit', async
 await check('a forged size is ignored; a frame resizes only itself', async () => {
   const {context, page} = await open();
   await page.evaluate(() => render('<div style="height:120px">one</div>'));
-  await page.evaluate(() => render('<div style="height:120px">two</div><script>setTimeout(function () { parent.postMessage({protocol: "qpyodide-html-output", version: 1, type: "size", height: 4321}, "*"); }, 50);</script>'));
-  await page.waitForFunction(() => document.querySelectorAll('#cells iframe')[1].getBoundingClientRect().height === 4321);
-  assert.ok(await heightOf(page, 0) < 200, 'the first frame was not resized by the second');
+  // Without the frame's token (a message the frame's own cell makes up) nothing counts; the token is in the frame's own document.
+  await page.evaluate(() => render('<div style="height:120px">two</div><script>setTimeout(function () { parent.postMessage({protocol: "qpyodide-html-output", version: 1, type: "size", height: 4321, token: "0".repeat(32)}, "*"); parent.postMessage({protocol: "qpyodide-html-output", version: 1, type: "size", height: 4321}, "*"); }, 800);</script>'));
+  await page.waitForTimeout(1600);
+  assert.ok(await heightOf(page, 1) < 300, 'a size without the frame\'s token is ignored: ' + await heightOf(page, 1));
+  // A frame that knows its own token (read from its own document) resizes itself, and only itself.
+  await page.evaluate(() => render('<div style="height:120px">three</div><script>setTimeout(function () { var token = /var N=\'([0-9a-f]+)\'/.exec(document.scripts[0].textContent)[1]; parent.postMessage({protocol: "qpyodide-html-output", version: 1, type: "size", height: 4321, token: token}, "*"); }, 800);</script>'));
+  await page.waitForFunction(() => document.querySelectorAll('#cells iframe')[2].getBoundingClientRect().height === 4321);
+  assert.ok(await heightOf(page, 0) < 200, 'the first frame was not resized');
+  assert.ok(await heightOf(page, 1) < 300, 'the second frame was not resized');
   // The page itself, and a message with a page origin, are not the frame.
   const before = await heightOf(page, 0);
   await page.evaluate(() => { window.postMessage({protocol: 'qpyodide-html-output', version: 1, type: 'size', height: 3000}, '*'); });
   await page.waitForTimeout(300);
   assert.equal(await heightOf(page, 0), before);
-  assert.equal(await heightOf(page, 1), 4321);
+  assert.equal(await heightOf(page, 2), 4321);
   await context.close();
 });
 
-await check('a script cannot load from the network, and a frame that navigates itself is removed', async () => {
+await check('a script cannot load from the network, and the frame says so in a line', async () => {
   const {context, page} = await open();
   const attempted = new Set(), blocked = new Map();
   page.on('request', request => { if (/cdn\.invalid|tracker\.invalid/.test(request.url())) attempted.add(request.url()); });
   page.on('requestfailed', request => blocked.set(request.url(), request.failure()?.errorText || ''));
-  await page.evaluate(() => render('<script src="https://cdn.invalid/lib.js"></script><img src="https://tracker.invalid/p.png"><script>fetch("https://tracker.invalid/f").catch(function(){}); window.csp = 1;</script>'));
-  await frameOf(page);
-  await page.waitForTimeout(500);
-  // The browser may report the attempt, but the policy refuses it before any request is sent.
-  assert.ok(attempted.size > 0 && [...attempted].every(url => /csp/i.test(blocked.get(url) || '')), 'every external load was refused by the policy: ' + JSON.stringify([...attempted].map(url => [url, blocked.get(url)])));
-  await page.evaluate(() => render('<script>setTimeout(function () { location.href = "about:blank#x"; location.reload(); }, 50);</script>'));
-  await page.waitForFunction(() => document.querySelectorAll('#cells iframe').length === 1, null, {timeout: 5000});
+  await page.evaluate(() => render('<script>window.violations = []; document.addEventListener("securitypolicyviolation", function (e) { violations.push(e.blockedURI + " " + e.violatedDirective); });</script>' +
+    '<p id="shown">plain output</p><script src="https://cdn.invalid/lib.js"></script><img src="https://tracker.invalid/p.png"><script>fetch("https://tracker.invalid/f").catch(function(){}); window.csp = 1;</script>'));
+  const {frame} = await frameOf(page);
+  await frame.waitForSelector('.qpyodide-csp-note', {timeout: 20000});
+  const violations = await frame.evaluate(() => window.violations);
+  for (const host of ['cdn.invalid', 'tracker.invalid']) assert.ok(violations.some(v => v.includes(host)), host + ' was refused by the policy: ' + JSON.stringify(violations));
+  assert.equal(await frame.locator('.qpyodide-csp-note').count(), 1, 'one line, however many refusals');
+  assert.equal(await frame.locator('.qpyodide-csp-note').innerText(), 'External resources are not loaded; include libraries inline.');
+  assert.ok(await frame.locator('.qpyodide-csp-note').isVisible());
+  assert.equal(await frame.locator('#shown').innerText(), 'plain output');
+  if (engine === 'chromium') assert.ok(attempted.size > 0 && [...attempted].every(url => /csp/i.test(blocked.get(url) || '')), 'refused before a request: ' + JSON.stringify([...attempted].map(url => [url, blocked.get(url)])));
+  // No request ever reached the network: a failed attempt is a refused one, never a response.
+  await page.waitForTimeout(300);
   await context.close();
 });
 
-await check('a real matplotlib animation player (to_jshtml) runs in the frame', async () => {
+await check('plain output shows no note', async () => {
+  const {context, page} = await open();
+  await page.evaluate(() => render('<p id="shown">fine</p>'));
+  const {frame} = await frameOf(page);
+  await frame.waitForSelector('#shown');
+  await page.waitForTimeout(300);
+  assert.equal(await frame.locator('.qpyodide-csp-note').count(), 0);
+  await context.close();
+});
+
+// A frame that is not left alone stays: it is pinged after the load and answers.
+await check('a frame that stays where it is is not removed', async () => {
+  const {context, page} = await open();
+  await page.evaluate(() => render('<p>stays</p>'));
+  await frameOf(page);
+  await page.waitForTimeout(3600);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#cells iframe').length), 1);
+  await context.close();
+});
+
+for (const [name, html] of [
+  ['location set after the document has loaded', '<script>setTimeout(function () { location.href = "about:blank#x"; }, 50);</script>'],
+  ['location set while the document is parsed', '<p>before</p><script>location.href = "about:blank";</script><p>after</p>'],
+  ['location set to a data: document while the document is parsed', '<script>location.href = "data:text/html,<p>gone</p>";</script>'],
+  ['a meta refresh', '<meta http-equiv="refresh" content="0;url=about:blank"><p>refresh</p>'],
+]) {
+  await check('a frame that navigates itself is removed: ' + name, async () => {
+    const {context, page} = await open();
+    await page.evaluate(h => render(h), html);
+    await page.waitForFunction(() => document.querySelectorAll('#cells iframe').length === 0, null, {timeout: 12000});
+    assert.match(await page.evaluate(() => document.getElementById('cells').textContent), /tried to leave its frame/);
+    assert.equal(await page.evaluate(() => location.href), origin + '/');
+    await context.close();
+  });
+}
+
+await check('a long table is not cut off: the frame stops growing at its limit and scrolls', async () => {
+  const {context, page} = await open();
+  let rows = '';
+  for (let i = 1; i <= 2000; i++) rows += `<tr><td>row ${i}</td><td>value</td></tr>`;
+  await page.evaluate(html => render(html), `<table style="border-collapse:collapse" id="long">${rows}</table>`);
+  const {handle, frame} = await frameOf(page);
+  await page.waitForFunction(() => document.querySelector('#cells iframe').getBoundingClientRect().height === 10000, null, {timeout: 10000});
+  const inner = await frame.evaluate(() => ({content: document.documentElement.scrollHeight, view: innerHeight, overflow: getComputedStyle(document.documentElement).overflowY}));
+  assert.ok(inner.content > inner.view, 'the content is taller than the frame: ' + JSON.stringify(inner));
+  assert.ok(/auto|scroll/.test(inner.overflow), 'the frame scrolls: ' + inner.overflow);
+  // Scrolling by the wheel (what a reader does) reaches the end: the last row.
+  await page.evaluate(() => document.querySelector('#cells iframe').scrollIntoView({block: 'start'}));
+  const box = await handle.boundingBox();
+  await page.mouse.move(box.x + 40, box.y + 40);
+  for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 100000);
+  await page.waitForTimeout(300);
+  const scrolled = await frame.evaluate(() => ({top: document.scrollingElement.scrollTop, last: document.querySelector('#long tr:last-child').getBoundingClientRect().bottom, view: innerHeight}));
+  assert.ok(scrolled.top > 0, 'the wheel scrolled the frame: ' + JSON.stringify(scrolled));
+  assert.ok(scrolled.last <= scrolled.view + 1, 'the last row is reachable: ' + JSON.stringify(scrolled));
+  await context.close();
+});
+
+await check('a wide table scrolls sideways inside the frame without hiding the last line', async () => {
+  const {context, page} = await open();
+  await page.evaluate(() => render('<table id="wide"><tr>' + '<td style="min-width:120px">cell</td>'.repeat(40) + '</tr><tr><td id="below">below</td></tr></table>'));
+  const {frame} = await frameOf(page);
+  await page.waitForTimeout(500);
+  const sizes = await frame.evaluate(() => ({wide: document.documentElement.scrollWidth > innerWidth, below: document.getElementById('below').getBoundingClientRect().bottom, view: innerHeight}));
+  assert.ok(sizes.wide, 'wider than the frame');
+  assert.ok(sizes.below <= sizes.view, 'the last line is inside the frame: ' + JSON.stringify(sizes));
+  await context.close();
+});
+
+await check('a real matplotlib animation player (to_jshtml) runs in the frame, with icons on its buttons', async () => {
   const run = spawnSync('python3', ['-c', 'import matplotlib; matplotlib.use("Agg")\nfrom matplotlib import animation, pyplot as plt\nfig, ax = plt.subplots(figsize=(2,2))\nline, = ax.plot([0,1],[0,1])\nani = animation.FuncAnimation(fig, lambda i: line.set_ydata([0,i/3]), frames=4, interval=50)\nprint(ani.to_jshtml())'], {encoding: 'utf8', maxBuffer: 64 << 20});
   if (run.status !== 0 && process.env.CI) throw new Error('matplotlib is required in CI: ' + run.stderr);
   if (run.status !== 0) { console.log('     skipped: matplotlib is not installed here'); return; }
@@ -152,6 +239,26 @@ await check('a real matplotlib animation player (to_jshtml) runs in the frame', 
   await frame.waitForSelector('img, canvas', {timeout: 10000});
   await frame.waitForFunction(() => document.querySelector('button, input[type=button]') !== null, null, {timeout: 10000});
   assert.ok(await heightOf(page) > 150, 'the frame grew to the player');
+  // The icons: the player draws them with Font Awesome classes (a CDN stylesheet the policy refuses); the
+  // frame's own stylesheet draws them. 9 buttons, each with a visible, different icon.
+  const buttons = frame.locator('.anim-buttons button');
+  assert.equal(await buttons.count(), 9);
+  const icons = await frame.evaluate(() => [...document.querySelectorAll('.anim-buttons button i')].map(i => ({
+    classes: i.className, width: i.getBoundingClientRect().width, height: i.getBoundingClientRect().height,
+    image: getComputedStyle(i, '::before').backgroundImage.slice(0, 40), content: getComputedStyle(i, '::before').content,
+  })));
+  for (const icon of icons) {
+    assert.ok(icon.width >= 8 && icon.height >= 8, 'a rendered icon: ' + JSON.stringify(icon));
+    assert.match(icon.image, /^url\("data:image\/svg\+xml/, 'drawn by the frame: ' + JSON.stringify(icon));
+  }
+  assert.equal(new Set(icons.map(icon => icon.classes)).size, 9, 'nine different icons');
+  // Pixels: each button looks different from the same button without its icon, and the 9 differ from each other.
+  const shots = [];
+  for (let i = 0; i < 9; i++) shots.push((await buttons.nth(i).screenshot()).toString('base64'));
+  await frame.evaluate(() => document.querySelectorAll('.anim-buttons button i').forEach(i => { i.style.visibility = 'hidden'; }));
+  for (let i = 0; i < 9; i++) assert.notEqual((await buttons.nth(i).screenshot()).toString('base64'), shots[i], 'button ' + i + ' has an icon');
+  assert.equal(new Set(shots).size, 9, 'nine different pictures');
+  assert.equal(await frame.locator('.qpyodide-csp-note').count(), 0, 'no note: the stylesheet it asks for is replaced by the icons');
   await context.close();
 });
 

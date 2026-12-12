@@ -254,48 +254,117 @@ function qpyodideRenderPlots(targetDiv, result, options) {
 // carries a Content-Security-Policy that allows inline script and style and
 // data:/blob: images, but no network: everything it shows must be inside the
 // HTML (a library such as Plotly has to be inlined; a script src URL is
-// refused, which also keeps an exam page offline). The page never writes the
-// HTML into its own DOM. The frame reports its height by postMessage; the page
-// accepts a size only from that frame's own window, and nothing else.
+// refused, which also keeps an exam page offline; the frame says so in a line
+// when something is refused). The page never writes the HTML into its own
+// DOM. The frame reports its height by postMessage, and answers the page's
+// "ping" with "ready" (the page pings after every load of the frame: a load
+// that nothing answers is a document that is not ours, see below), with a
+// token that only its own document was given; the page accepts a message only
+// from that frame's own window, in the opaque origin, with that token.
 const QPYODIDE_HTML_PROTOCOL = "qpyodide-html-output";
 const QPYODIDE_HTML_VERSION = 1;
 const QPYODIDE_HTML_MAX_HEIGHT = 10000;
+const QPYODIDE_HTML_READY_GRACE_MS = 3000;
+const QPYODIDE_HTML_NOTE = "External resources are not loaded; include libraries inline.";
 const QPYODIDE_HTML_POLICY = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; " +
   "img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; " +
   "base-uri 'none'; frame-src 'none'; object-src 'none'";
+// The icons of matplotlib's animation player (`fa fa-*` classes of Font
+// Awesome 4, which its HTML loads from a CDN, and the policy refuses): the
+// 8 it uses, as 16x16 outlines, drawn as the `::before` of the element.
+const QPYODIDE_HTML_ICONS = {
+  "play": "M4 2.5v11l9-5.5z",
+  "pause": "M4 2h3v12H4zM9 2h3v12H9z",
+  "step-forward": "M3 2.5v11l7-5.5zM11 2h2.5v12H11z",
+  "step-backward": "M13 2.5v11l-7-5.5zM2.5 2H5v12H2.5z",
+  "fast-forward": "M1 3v10l7-5zM8 3v10l7-5z",
+  "fast-backward": "M15 3v10l-7-5zM8 3v10L1 8z",
+  "plus": "M7 2h2v5h5v2H9v5H7V9H2V7h5z",
+  "minus": "M2 7h12v2H2z",
+};
 // Runs first in the frame (before the cell's HTML, which cannot remove it by
-// leaving a tag open) and sends the document's height whenever it changes.
-const QPYODIDE_HTML_REPORTER = "(function(){var last=-1,timer=0;" +
-  "function send(){timer=0;var h=Math.ceil(document.documentElement.getBoundingClientRect().height);" +
-  "if(h!==last){last=h;parent.postMessage({protocol:'" + QPYODIDE_HTML_PROTOCOL + "',version:" + QPYODIDE_HTML_VERSION +
-  ",type:'size',height:h},'*');}}" +
-  "function later(){if(!timer)timer=setTimeout(send,0);}" +
-  "if(typeof ResizeObserver==='function')new ResizeObserver(later).observe(document.documentElement);" +
-  "addEventListener('load',later);later();})();";
-const qpyodideHtmlFrames = new Set();
+// leaving a tag open): answers a ping with "ready", sends the document's
+// height whenever it changes, and notes a refused external load.
+function qpyodideHtmlReporter(token) {
+  return "(function(){var N='" + token + "',last=-1,timer=0,noted=0;" +
+    "function post(m){m.protocol='" + QPYODIDE_HTML_PROTOCOL + "';m.version=" + QPYODIDE_HTML_VERSION + ";m.token=N;parent.postMessage(m,'*');}" +
+    "function send(){timer=0;var d=document.documentElement,bar=Math.max(0,innerHeight-d.clientHeight)," +
+    "h=Math.ceil(d.getBoundingClientRect().height)+bar;if(h!==last){last=h;post({type:'size',height:h});}}" +
+    "function later(){if(!timer)timer=setTimeout(send,0);}" +
+    "if(typeof ResizeObserver==='function')new ResizeObserver(later).observe(document.documentElement);" +
+    "addEventListener('load',later);" +
+    "addEventListener('message',function(e){var d=e.data;if(e.source===parent&&d&&d.protocol==='" + QPYODIDE_HTML_PROTOCOL + "'&&d.version===" +
+    QPYODIDE_HTML_VERSION + "&&d.type==='ping'&&typeof d.id==='number')post({type:'ready',id:d.id});});" +
+    // The player of matplotlib asks for the Font Awesome stylesheet, which is replaced by the icons above: no note for that.
+    "document.addEventListener('securitypolicyviolation',function(e){if(noted||/font-awesome[^\\/]*\\.css/.test(e.blockedURI||''))return;noted=1;" +
+    "(function show(){if(!document.body){addEventListener('DOMContentLoaded',show);return;}" +
+    "var n=document.createElement('div');n.className='qpyodide-csp-note';n.textContent=" + JSON.stringify(QPYODIDE_HTML_NOTE) + ";" +
+    "document.body.insertBefore(n,document.body.firstChild);later();})();});" +
+    "later();})();";
+}
+const qpyodideHtmlFrames = new Map();   // frame -> {token, loads, answered}
 
-function qpyodideHtmlFrameDocument(html, color) {
+function qpyodideHtmlIconCss(color) {
+  const fill = /^rgba?\([0-9., %\/]+\)$/.test(color || "") ? color : "#444";
+  let css = ".fa{display:inline-block;width:1em;height:1em;vertical-align:-.125em;font-style:normal}" +
+    ".fa::before{content:'';display:block;width:100%;height:100%;background:center/contain no-repeat}" +
+    ".fa-flip-horizontal{transform:scaleX(-1)}";
+  for (const [name, path] of Object.entries(QPYODIDE_HTML_ICONS)) {
+    const svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='" + fill + "' d='" + path + "'/></svg>";
+    css += ".fa-" + name + "::before{background-image:url(\"data:image/svg+xml," + encodeURIComponent(svg) + "\")}";
+  }
+  return css;
+}
+
+function qpyodideHtmlFrameDocument(html, color, token) {
   const text = /^rgba?\([0-9., %\/]+\)$/.test(color || "") ? "color:" + color + ";" : "";
   return '<!doctype html><html><head><meta charset="utf-8">' +
     '<meta http-equiv="Content-Security-Policy" content="' + QPYODIDE_HTML_POLICY + '">' +
-    "<style>html{" + text + "font:14px/1.4 system-ui,sans-serif}html,body{margin:0;padding:0}body{overflow-x:auto}</style>" +
-    "<script>" + QPYODIDE_HTML_REPORTER + "</script></head><body>" + html + "</body></html>";
+    "<style>html{" + text + "font:14px/1.4 system-ui,sans-serif;overflow:auto}html,body{margin:0;padding:0}" +
+    ".qpyodide-csp-note{font:12px/1.4 system-ui,sans-serif;padding:2px 6px;margin:0 0 4px;border:1px solid currentColor;opacity:.85}" +
+    qpyodideHtmlIconCss(color) + "</style>" +
+    "<script>" + qpyodideHtmlReporter(token) + "</script></head><body>" + html + "</body></html>";
+}
+
+function qpyodideHtmlToken() {
+  const bytes = new Uint8Array(16);
+  if (globalThis.crypto && globalThis.crypto.getRandomValues) globalThis.crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// A frame that left its document (a meta refresh, a link, location set while
+// the document was parsed or later) is taken out, and the cell says so.
+function qpyodideHtmlRemove(frame, why) {
+  qpyodideHtmlFrames.delete(frame);
+  const wrapper = frame.parentNode;
+  frame.remove();
+  if (wrapper) {
+    const note = document.createElement("p");
+    note.className = "qpyodide-html-removed";
+    note.textContent = "The HTML output tried to leave its frame and was removed.";
+    wrapper.appendChild(note);
+  }
+  console.warn("qpyodide: an HTML output " + why + " and was removed");
 }
 
 // The one page-wide listener. A message counts only when its source is the
-// window of a frame this file made, its origin is the opaque one ("null"), and
-// it is exactly a size of the protocol; the height is clamped.
+// window of a frame this file made, its origin is the opaque one ("null"), it
+// carries that frame's token, and it is exactly the answer to one of the
+// page's pings or a size of the protocol; the height is clamped.
 function qpyodideHtmlMessage(event) {
   const data = event.data;
   if (event.origin !== "null" || !data || typeof data !== "object" || Array.isArray(data)) return;
-  if (data.protocol !== QPYODIDE_HTML_PROTOCOL || data.version !== QPYODIDE_HTML_VERSION || data.type !== "size") return;
-  if (typeof data.height !== "number" || !Number.isFinite(data.height) || data.height < 0) return;
-  for (const frame of qpyodideHtmlFrames) {
+  if (data.protocol !== QPYODIDE_HTML_PROTOCOL || data.version !== QPYODIDE_HTML_VERSION) return;
+  if (data.type !== "size" && data.type !== "ready") return;
+  for (const [frame, state] of qpyodideHtmlFrames) {
     if (!frame.isConnected) { qpyodideHtmlFrames.delete(frame); continue; }
-    if (event.source && event.source === frame.contentWindow) {
-      frame.style.height = Math.min(Math.ceil(data.height), QPYODIDE_HTML_MAX_HEIGHT) + "px";
-      return;
-    }
+    if (!event.source || event.source !== frame.contentWindow) continue;
+    if (data.token !== state.token) return;
+    if (data.type === "ready") { if (Number.isInteger(data.id) && data.id > state.answered) state.answered = data.id; return; }
+    if (typeof data.height !== "number" || !Number.isFinite(data.height) || data.height < 0) return;
+    frame.style.height = Math.min(Math.ceil(data.height), QPYODIDE_HTML_MAX_HEIGHT) + "px";
+    return;
   }
 }
 
@@ -321,17 +390,20 @@ async function qpyodideRenderHtmlOutput(targetDiv, html) {
   frame.setAttribute("sandbox", "allow-scripts");
   frame.setAttribute("referrerpolicy", "no-referrer");
   frame.setAttribute("title", "Output");
-  frame.setAttribute("scrolling", "no");
   // Also without the stylesheet: a frame has a default border and sits on the baseline.
+  // Its height follows its content up to the limit; beyond that the frame scrolls.
   frame.style.border = "0"; frame.style.display = "block"; frame.style.width = "100%"; frame.style.height = "150px";
-  let loads = 0;
+  const state = {token: qpyodideHtmlToken(), loads: 0, answered: 0};
   frame.addEventListener("load", () => {
-    // The first load is the document made here; a second one means the cell's
-    // HTML navigated the frame (a meta refresh, a link, location): remove it.
-    if (++loads > 1) { qpyodideHtmlFrames.delete(frame); frame.remove(); console.warn("qpyodide: an HTML output tried to leave its frame and was removed"); }
+    // Every load is pinged; the document made here answers "ready". A load
+    // that is not answered is a document that is not ours: the frame left it
+    // (a meta refresh, a link, location set while it was parsed or later).
+    const id = ++state.loads;
+    try { frame.contentWindow.postMessage({protocol: QPYODIDE_HTML_PROTOCOL, version: QPYODIDE_HTML_VERSION, type: "ping", id}, "*"); } catch (error) { /* answered by the timer below */ }
+    setTimeout(() => { if (frame.isConnected && state.answered < id) qpyodideHtmlRemove(frame, "left its document"); }, QPYODIDE_HTML_READY_GRACE_MS);
   });
-  qpyodideHtmlFrames.add(frame);
-  frame.srcdoc = qpyodideHtmlFrameDocument(String(html), getComputedStyle(wrapper).color);
+  qpyodideHtmlFrames.set(frame, state);
+  frame.srcdoc = qpyodideHtmlFrameDocument(String(html), getComputedStyle(wrapper).color, state.token);
   wrapper.appendChild(frame);
 }
 
