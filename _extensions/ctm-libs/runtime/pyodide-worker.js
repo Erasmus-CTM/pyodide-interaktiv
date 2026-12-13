@@ -312,8 +312,8 @@ async function init(cfg) {
           throw new Error("Package is outside the local Pyodide subset: " + name);
         }
       }
-      // The wheels of the local subset take the same road as the online ones:
-      // fetched and verified here, kept in the Cache Storage, so a second
+      // The wheels of the local subset are fetched whole (a local server needs
+      // no byte ranges) and verified here, kept in the Cache Storage, so a second
       // runtime on the page (the interactive plot canvas) need not download
       // them again. What cannot be fetched this way loads below as before.
       await prefetch(closure(names).filter(name => !isLoaded(name)), true);
@@ -704,9 +704,13 @@ async function step(file) {
     // consume an incomplete gzip/Brotli stream. Unsupported HEAD falls back
     // to whole-file prefetch, which retains the same lock-file verification.
     await quietFor(file);
+    // A local-assets build is served from the page's own origin: one whole-file
+    // request for each wheel (no HEAD, no ranges), verified like the others.
     let encoded = true;
-    try { encoded = (await fetchRange(file.url, 0, "HEAD")).encoded; }
-    catch (error) { /* the ordinary whole-file GET remains authoritative */ }
+    if (config.assetsMode !== "local") {
+      try { encoded = (await fetchRange(file.url, 0, "HEAD")).encoded; }
+      catch (error) { /* the ordinary whole-file GET remains authoritative */ }
+    }
     let got = await fetchRangeWithRetries(file, encoded ? null : 0);
     if (got.encoded) got = await fetchRangeWithRetries(file, null);
     file.next = got.received;

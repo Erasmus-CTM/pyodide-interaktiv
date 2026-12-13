@@ -303,6 +303,10 @@ const offline = handle => {
   const outside = handle.log.requests.filter(r => !r.url.startsWith(localSite.base));
   assert.deepEqual(outside.map(r => r.url), [], 'requests outside the page\'s own site');
   assert.ok(handle.log.requests.filter(r => /\.whl$/.test(r.name)).every(r => r.url.includes('/_ctm-assets/pyodide/')), 'wheels come from the local folder');
+  // R4: the page's own origin needs no byte ranges: one whole-file request for each wheel, as a page without the preload makes.
+  const wheelRequests = handle.log.requests.filter(r => /\.whl$/.test(r.name));
+  assert.deepEqual(wheelRequests.filter(r => r.range).map(r => r.name), [], 'wheels from the local folder are not asked for in ranges');
+  assert.equal(new Set(wheelRequests.map(r => r.name)).size, wheelRequests.length, 'each wheel is requested once');
   noErrors(handle);
 };
 

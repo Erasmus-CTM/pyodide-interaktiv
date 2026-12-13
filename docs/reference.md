@@ -501,9 +501,12 @@ at run time, fails with `ModuleNotFoundError` on the first run. When the
 Pyodide lock can provide that package (in a build with local assets: when
 the local subset has it), the cell's error is followed by a short line
 (English, German, Norwegian Bokmål and Nynorsk, Swedish, Danish; other languages get English) saying that the
-package was loaded and the cell should be run again. The cell is not run
-again by itself; the next run has the package, and for matplotlib the plot
-setup. A module that no package provides, and any other error, get no line.
+package was loaded and the cell should be run again; the cells that have a Run button (interactive cells) are not run again by
+themselves, and the next run has the package (for matplotlib, the plot setup too). A start-up or output cell has no Run button the
+learner could press again, so it is run again once, by itself and without the line, after the package has loaded.
+That silent second run repeats everything the code did before the failing import (a counter that the cell
+increments, a file it writes): put the imports at the top of start-up and output cells,
+so that nothing runs twice. A module that no package provides, and any other error, get no line and no second run.
 `true` and `false` do not do this.
 
 **Start-up in two stages.** First the interpreter (and `pyodide: packages`,
