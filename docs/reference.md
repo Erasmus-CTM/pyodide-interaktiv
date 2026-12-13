@@ -394,12 +394,15 @@ from a CDN; the frame draws the player's nine button icons itself, so the player
 the same offline and the line does not appear for it.
 
 The frame's height follows its content through a message that the page accepts only
-from that frame (its own window, with a token that only its document was given), up to
+from that frame (its own window, with its token and the id of the current load; the token
+catches an accidental navigation and is not a secret from the frame's own content), up to
 10 000 px; a longer output (a table of thousands of rows) scrolls inside the frame, and
-a wide one scrolls sideways. The page pings the frame after every load, and the document
-made by the page answers; a frame that leaves that document (a meta refresh, a link,
-`location` set while the page was parsed or later) is not answered, is removed after a
-few seconds, and the cell says so. Output mode `exam` shows returned HTML as literal text
+a wide one scrolls sideways. The page pings the frame after every load and again every
+second, and the document made by the page answers; a frame that leaves that document (a
+meta refresh, a link, `location` set while the page was parsed or later) is not answered,
+is removed after ten pings (about 10 s), and the cell says so. A busy frame answers when it
+is free, a frame that rewrites its own document stays, and a link inside the document
+(`href="#"`, `#part`) is followed in the frame, never by loading the page into it. Output mode `exam` shows returned HTML as literal text
 and creates no frame.
 
 The test `tests/browser/html-output.mjs` runs in Chromium, Firefox and WebKit in CI

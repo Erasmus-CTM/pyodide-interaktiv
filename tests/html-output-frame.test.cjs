@@ -18,7 +18,15 @@ function page({exam = false} = {}) {
 const PAYLOAD = '<div id="learner-marker"><img src="x" onerror="1"><script>window.top.ran = 1</script></div>';
 const message = (w, data, source, origin = 'null') => w.dispatchEvent(new w.MessageEvent('message', {data, source, origin}));
 const tokenOf = frame => /var N='([0-9a-f]{32})'/.exec(frame.srcdoc)[1];
-const size = (height, token) => ({protocol: 'qpyodide-html-output', version: 1, type: 'size', height, token});
+const size = (height, token, id) => ({protocol: 'qpyodide-html-output', version: 1, type: 'size', height, token, id});
+// A load of the frame as the page sees it, and the id of the ping that answers it (jsdom may load the document itself too).
+async function loaded(w, frame) {
+  const pings = [];
+  frame.contentWindow.postMessage = data => pings.push(data);
+  await new Promise(resolve => setTimeout(resolve, 200));
+  frame.dispatchEvent(new w.Event('load'));
+  return pings[pings.length - 1].id;
+}
 
 test('HTML output is a sandboxed frame without allow-same-origin, and nothing of it enters the page', async () => {
   const {dom, w, target} = page();
@@ -61,77 +69,142 @@ test('a size counts only from the frame that made it, in the opaque origin, with
   const token = tokenOf(one);
   assert.notEqual(token, tokenOf(two), 'a token of its own for each frame');
   const start = one.style.height;
-  message(w, size(321, token), one.contentWindow);
+  const id = await loaded(w, one);
+  await loaded(w, two);
+  message(w, size(321, token, id), one.contentWindow);
   assert.equal(one.style.height, '321px');
   assert.equal(two.style.height, start, 'the other frame is not resized');
   // Forged: from the page itself, from another window, from an origin that is not opaque, without the token or with another.
-  message(w, size(900, token), w);
+  message(w, size(900, token, id), w);
   const stranger = new JSDOM('').window;
-  message(w, size(900, token), stranger);
+  message(w, size(900, token, id), stranger);
   stranger.close();
-  message(w, size(900, token), one.contentWindow, 'https://exam.invalid');
-  message(w, size(900, token), undefined);
-  message(w, size(900), one.contentWindow);
-  message(w, size(900, tokenOf(two)), one.contentWindow);
-  message(w, size(900, 'x'.repeat(32)), one.contentWindow);
+  message(w, size(900, token, id), one.contentWindow, 'https://exam.invalid');
+  message(w, size(900, token, id), undefined);
+  message(w, size(900, undefined, id), one.contentWindow);
+  message(w, size(900, tokenOf(two), id), one.contentWindow);
+  message(w, size(900, 'x'.repeat(32), id), one.contentWindow);
   assert.equal(one.style.height, '321px');
   // Malformed.
-  for (const bad of [{...size(9, token), protocol: 'other'}, {...size(9, token), version: 2}, {...size(9, token), type: 'navigate'}, size('9', token), size(NaN, token), size(Infinity, token), size(-1, token), null, 'size', [size(9, token)]]) {
+  for (const bad of [{...size(9, token, id), protocol: 'other'}, {...size(9, token, id), version: 2}, {...size(9, token, id), type: 'navigate'}, size('9', token, id), size(NaN, token, id), size(Infinity, token, id), size(-1, token, id), null, 'size', [size(9, token, id)]]) {
     message(w, bad, one.contentWindow);
   }
   assert.equal(one.style.height, '321px');
-  message(w, size(1e9, token), one.contentWindow);
+  message(w, size(1e9, token, id), one.contentWindow);
   assert.equal(one.style.height, '10000px');
   dom.window.close();
 });
 
-test('the frame is pinged after every load, and a load that nothing answers removes the frame', async () => {
+// A clock of the test's own for the page's timers (the pings go every second for ten seconds).
+function clock(w) {
+  const timers = [];
+  let now = 0;
+  w.setTimeout = (fn, ms) => { timers.push({fn, at: now + ms}); };
+  return {
+    advance(ms) {
+      const end = now + ms;
+      for (;;) {
+        timers.sort((a, b) => a.at - b.at);
+        if (!timers.length || timers[0].at > end) break;
+        const next = timers.shift();
+        now = next.at;
+        next.fn();
+      }
+      now = end;
+    },
+  };
+}
+async function watched() {
   const {dom, w, target} = page();
+  const time = clock(w);
   await w.qpyodideRenderHtmlOutput(target, 'a');
   const frame = target.querySelector('iframe');
-  const token = tokenOf(frame);
   const pings = [];
   frame.contentWindow.postMessage = data => pings.push(data);
-  const ready = (id, source = frame.contentWindow, tokenText = token) => message(w, {protocol: 'qpyodide-html-output', version: 1, type: 'ready', id, token: tokenText}, source);
-  await new Promise(resolve => setTimeout(resolve, 200));   // jsdom may load the document itself
-  for (const ping of pings) ready(ping.id);
+  const token = tokenOf(frame);
+  const load = () => frame.dispatchEvent(new w.Event('load'));
+  const ready = (id, {source = frame.contentWindow, tokenText = token} = {}) => message(w, {protocol: 'qpyodide-html-output', version: 1, type: 'ready', id, token: tokenText}, source);
+  await new Promise(resolve => setImmediate(resolve));
+  return {dom, w, target, time, frame, pings, token, load, ready};
+}
+
+test('the frame is pinged after every load, again every second, and answers to the current id keep it', async () => {
+  const {dom, target, time, pings, load, ready} = await watched();
   const before = pings.length;
-  // A load: the page pings with the next id; the frame's answer is "ready" with that id and its token.
-  frame.dispatchEvent(new w.Event('load'));
+  load();
   assert.equal(pings.length, before + 1);
   const id = pings[before].id;
   assert.equal(JSON.stringify(pings[before]), JSON.stringify({protocol: 'qpyodide-html-output', version: 1, type: 'ping', id}));
   assert.ok(Number.isInteger(id) && id >= 1);
+  time.advance(2500);
+  assert.equal(pings.length, before + 3, 'pinged again each second while unanswered');
+  assert.ok(pings.slice(before).every(ping => ping.id === id));
   ready(id);
-  // A second load (the frame navigated): pinged again; only forged answers come (no token, or not from the frame).
-  frame.dispatchEvent(new w.Event('load'));
-  assert.equal(pings.length, before + 2);
-  assert.equal(pings[before + 1].id, id + 1);
-  ready(id + 1, frame.contentWindow, 'x'.repeat(32));
-  ready(id + 1, w);
-  ready(String(id + 1));
-  await new Promise(resolve => setTimeout(resolve, 3200));
+  time.advance(30000);
+  assert.equal(pings.length, before + 3, 'no more pings once answered');
+  assert.equal(target.querySelectorAll('iframe').length, 1, 'answered, so it stays');
+  dom.window.close();
+});
+
+test('a load that nothing answers removes the frame after ten pings, not on the first missed one', async () => {
+  const {dom, target, time, pings, load} = await watched();
+  const before = pings.length;
+  load();
+  time.advance(9000);
+  assert.equal(target.querySelectorAll('iframe').length, 1, 'still there after 9 s: a busy frame is given time');
+  assert.equal(pings.length - before, 10, 'one ping a second');
+  time.advance(1500);
   assert.equal(target.querySelectorAll('iframe').length, 0, 'removed');
+  assert.equal(pings.length - before, 10, 'removed after the tenth, not pinged again');
   assert.match(target.textContent, /tried to leave its frame/);
   dom.window.close();
 });
 
-test('answers to pings may arrive out of order: the latest one answered counts', async () => {
-  const {dom, w, target} = page();
-  await w.qpyodideRenderHtmlOutput(target, 'a');
-  const frame = target.querySelector('iframe');
-  const token = tokenOf(frame);
-  const pings = [];
-  frame.contentWindow.postMessage = data => pings.push(data);
-  await new Promise(resolve => setTimeout(resolve, 200));
+test('a frame that was busy and answers late (after 8 s) stays', async () => {
+  const {dom, target, time, pings, load, ready} = await watched();
   const before = pings.length;
-  frame.dispatchEvent(new w.Event('load'));
-  frame.dispatchEvent(new w.Event('load'));
-  const [first, second] = [pings[before].id, pings[before + 1].id];
-  for (const id of [second, first]) message(w, {protocol: 'qpyodide-html-output', version: 1, type: 'ready', id, token}, frame.contentWindow);
-  for (let id = 1; id < first; id++) message(w, {protocol: 'qpyodide-html-output', version: 1, type: 'ready', id, token}, frame.contentWindow);
-  await new Promise(resolve => setTimeout(resolve, 3200));
-  assert.equal(target.querySelectorAll('iframe').length, 1, 'answered, so it stays');
+  load();
+  time.advance(8000);
+  ready(pings[before].id);
+  time.advance(60000);
+  assert.equal(target.querySelectorAll('iframe').length, 1);
+  dom.window.close();
+});
+
+test('only an answer to the current load counts: forged, stale, early and out-of-turn ids do not', async () => {
+  const {dom, w, target, time, frame, pings, token, load, ready} = await watched();
+  const before = pings.length;
+  // An answer made up ahead of any ping (a hostile document that pre-answers a huge id, then navigates).
+  ready(1e9);
+  load();
+  const id = pings[before].id;
+  assert.ok(id < 1e9);
+  load();                                   // the frame navigated: a new load with the next id
+  assert.equal(pings[pings.length - 1].id, id + 1);
+  ready(id);                                // a late answer of the earlier document
+  ready(1e9);
+  ready(id + 1, {tokenText: 'x'.repeat(32)});
+  ready(id + 1, {source: w});
+  ready(String(id + 1));
+  ready(undefined);
+  time.advance(11000);
+  assert.equal(target.querySelectorAll('iframe').length, 0, 'removed: nothing answered the current load');
+  dom.window.close();
+});
+
+test('a size needs the id of the current load as well', async () => {
+  const {dom, w, target, frame, pings, token, load} = await watched();
+  const before = pings.length;
+  load();
+  const id = pings[before].id;
+  const start = frame.style.height;
+  message(w, size(333, token), frame.contentWindow);
+  message(w, {...size(333, token), id: id + 1}, frame.contentWindow);
+  message(w, {...size(333, token), id: 1e9}, frame.contentWindow);
+  message(w, {...size(333, token), id: String(id)}, frame.contentWindow);
+  assert.equal(frame.style.height, start, 'a size without the id, or with another one, is ignored');
+  message(w, {...size(333, token), id}, frame.contentWindow);
+  assert.equal(frame.style.height, '333px');
   dom.window.close();
 });
 
@@ -140,7 +213,7 @@ test('the frame document answers pings, reports sizes with the token, notes refu
   await w.qpyodideRenderHtmlOutput(target, '<p>x</p>');
   const doc = target.querySelector('iframe').srcdoc;
   const token = tokenOf(target.querySelector('iframe'));
-  assert.ok(doc.includes("type==='ping'") && doc.includes("post({type:'ready',id:d.id})"));
+  assert.ok(doc.includes("type==='ping'") && doc.includes("ID=d.id") && doc.includes("post({type:'ready'})") && doc.includes('m.id=ID'));
   assert.ok(doc.includes('m.token=N'));
   assert.ok(doc.includes("securitypolicyviolation") && doc.includes('External resources are not loaded; include libraries inline.'));
   for (const name of ['play', 'pause', 'step-forward', 'step-backward', 'fast-forward', 'fast-backward', 'plus', 'minus']) {

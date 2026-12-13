@@ -129,7 +129,7 @@ await check('a forged size is ignored; a frame resizes only itself', async () =>
   await page.waitForTimeout(1600);
   assert.ok(await heightOf(page, 1) < 300, 'a size without the frame\'s token is ignored: ' + await heightOf(page, 1));
   // A frame that knows its own token (read from its own document) resizes itself, and only itself.
-  await page.evaluate(() => render('<div style="height:120px">three</div><script>setTimeout(function () { var token = /var N=\'([0-9a-f]+)\'/.exec(document.scripts[0].textContent)[1]; parent.postMessage({protocol: "qpyodide-html-output", version: 1, type: "size", height: 4321, token: token}, "*"); }, 800);</script>'));
+  await page.evaluate(() => render('<div style="height:120px">three</div><script>setTimeout(function () { var token = /var N=\'([0-9a-f]+)\'/.exec(document.scripts[0].textContent)[1]; parent.postMessage({protocol: "qpyodide-html-output", version: 1, type: "size", height: 4321, token: token, id: 1}, "*"); }, 800);</script>'));
   await page.waitForFunction(() => document.querySelectorAll('#cells iframe')[2].getBoundingClientRect().height === 4321);
   assert.ok(await heightOf(page, 0) < 200, 'the first frame was not resized');
   assert.ok(await heightOf(page, 1) < 300, 'the second frame was not resized');
@@ -174,13 +174,61 @@ await check('plain output shows no note', async () => {
   await context.close();
 });
 
-// A frame that is not left alone stays: it is pinged after the load and answers.
-await check('a frame that stays where it is is not removed', async () => {
+// A frame that is not left alone stays: it is pinged after the load and answers. The page gives up on a
+// frame that does not answer after ten pings (about 10 s), so "stays" is judged after 11.5 s.
+const frameCount = page => page.evaluate(() => document.querySelectorAll('#cells iframe').length);
+const STAYS_MS = 11500;
+async function staysAndShows(html, {act, expectText, expectUrl = /^about:srcdoc/, ms = STAYS_MS} = {}) {
   const {context, page} = await open();
-  await page.evaluate(() => render('<p>stays</p>'));
-  await frameOf(page);
-  await page.waitForTimeout(3600);
-  assert.equal(await page.evaluate(() => document.querySelectorAll('#cells iframe').length), 1);
+  await page.evaluate(h => render(h), html);
+  const {frame} = await frameOf(page);
+  if (act) await act(frame, page);
+  await page.waitForTimeout(ms);
+  assert.equal(await frameCount(page), 1, 'the frame is still there');
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.qpyodide-html-removed').length), 0, 'and nothing says it was removed');
+  const handle = (await page.$$('#cells iframe'))[0];
+  const inner = await handle.contentFrame();
+  const href = await inner.evaluate(() => location.href);
+  assert.match(href, expectUrl, 'its document is its own: ' + href);
+  const text = await inner.evaluate(() => document.body.innerText + '|' + !!document.getElementById('host-marker'));
+  if (expectText) assert.ok(text.includes(expectText), 'the content: ' + text);
+  assert.ok(text.endsWith('|false'), 'the page is not loaded into the frame: ' + text);
+  assert.equal(await page.evaluate(() => location.href), origin + '/');
+  await context.close();
+}
+
+await check('a frame that stays where it is is not removed', () => staysAndShows('<p>stays</p>', {expectText: 'stays'}));
+
+await check('a frame that rewrites its own document after the load (document.open/write/close) is not removed', () =>
+  staysAndShows('<p>x</p><script>addEventListener("load", function () { setTimeout(function () { document.open(); document.write("<p>rewritten</p>"); document.close(); }, 100); });</script>', {expectText: 'rewritten'}));
+
+await check('a link inside the document (#part) is followed in the frame, not by loading the page into it', () =>
+  staysAndShows('<a id="a" href="#s">to s</a><div style="height:300px"></div><h2 id="s">section</h2>' +
+    '<script>addEventListener("load", function () { setTimeout(function () { document.getElementById("a").click(); }, 100); });</script>', {expectText: 'section'}));
+
+await check('href="#" with an onclick that does not prevent the default stays in the frame', () =>
+  staysAndShows('<a id="a" href="#" onclick="document.body.append(\'clicked\')">toggle</a>' +
+    '<script>addEventListener("load", function () { setTimeout(function () { document.getElementById("a").click(); }, 100); });</script>', {expectText: 'clicked'}));
+
+await check('an empty href and a real click (not a script click) stay in the frame as well', () =>
+  staysAndShows('<a id="a" href="" style="display:block;width:200px;height:40px">reload?</a><a id="b" href="#top">top</a>', {
+    expectText: 'reload?', act: async (frame, page) => { const box = await (await page.$('#cells iframe')).boundingBox(); await page.mouse.click(box.x + 20, box.y + 10); await page.waitForTimeout(300); },
+  }));
+
+await check('a frame that is busy for a while after the load (4 s of work) is not removed', () =>
+  staysAndShows('<p>plot</p><script>addEventListener("load", function () { setTimeout(function () { var t = Date.now(); while (Date.now() - t < 4000) {} }, 0); });</script>', {expectText: 'plot'}));
+
+await check('a frame that is busy for 9 s of the ten before it would be removed is still not removed', () =>
+  staysAndShows('<p>plot</p><script>addEventListener("load", function () { setTimeout(function () { var t = Date.now(); while (Date.now() - t < 7000) {} }, 0); });</script>', {expectText: 'plot'}));
+
+await check('a frame cannot keep itself alive by answering a ping that was never sent, and then navigating away', async () => {
+  const {context, page} = await open();
+  await page.evaluate(() => render('<script>var T = /var N=\'([0-9a-f]+)\'/.exec(document.scripts[0].textContent)[1];' +
+    'parent.postMessage({protocol: "qpyodide-html-output", version: 1, type: "ready", id: 1e9, token: T}, "*");' +
+    'parent.postMessage({protocol: "qpyodide-html-output", version: 1, type: "size", height: 777, token: T, id: 1e9}, "*");' +
+    'setTimeout(function () { location.href = "about:blank#gone"; }, 300);</script>'));
+  await page.waitForFunction(() => document.querySelectorAll('#cells iframe').length === 0, null, {timeout: 20000});
+  assert.match(await page.evaluate(() => document.getElementById('cells').textContent), /tried to leave its frame/);
   await context.close();
 });
 
@@ -189,6 +237,7 @@ for (const [name, html] of [
   ['location set while the document is parsed', '<p>before</p><script>location.href = "about:blank";</script><p>after</p>'],
   ['location set to a data: document while the document is parsed', '<script>location.href = "data:text/html,<p>gone</p>";</script>'],
   ['a meta refresh', '<meta http-equiv="refresh" content="0;url=about:blank"><p>refresh</p>'],
+  ['a link to another page, clicked', '<a id="a" href="about:blank">away</a><script>addEventListener("load", function () { setTimeout(function () { document.getElementById("a").click(); }, 50); });</script>'],
 ]) {
   await check('a frame that navigates itself is removed: ' + name, async () => {
     const {context, page} = await open();

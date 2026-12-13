@@ -257,14 +257,21 @@ function qpyodideRenderPlots(targetDiv, result, options) {
 // refused, which also keeps an exam page offline; the frame says so in a line
 // when something is refused). The page never writes the HTML into its own
 // DOM. The frame reports its height by postMessage, and answers the page's
-// "ping" with "ready" (the page pings after every load of the frame: a load
-// that nothing answers is a document that is not ours, see below), with a
-// token that only its own document was given; the page accepts a message only
-// from that frame's own window, in the opaque origin, with that token.
+// "ping" with "ready" (the page pings after every load of the frame, again
+// every second, and takes the frame out when ten pings in a row went
+// unanswered: a document that is not ours does not answer, see below). Every
+// message carries the id of the latest ping and the frame's token; the page
+// accepts a message only from that frame's own window, in the opaque origin,
+// with that token and the id of the current load. The token detects an
+// accidental navigation (a link, a meta refresh, a stray location.href); it is
+// not a secret from the frame's own content, which can read it, and a script
+// that sets out to answer as the frame can do so: deliberate cheating is out of
+// scope here, the sandbox is what holds it in.
 const QPYODIDE_HTML_PROTOCOL = "qpyodide-html-output";
 const QPYODIDE_HTML_VERSION = 1;
 const QPYODIDE_HTML_MAX_HEIGHT = 10000;
-const QPYODIDE_HTML_READY_GRACE_MS = 3000;
+const QPYODIDE_HTML_PING_MS = 1000;
+const QPYODIDE_HTML_PINGS = 10;
 const QPYODIDE_HTML_NOTE = "External resources are not loaded; include libraries inline.";
 const QPYODIDE_HTML_POLICY = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; " +
   "img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; " +
@@ -284,23 +291,31 @@ const QPYODIDE_HTML_ICONS = {
 };
 // Runs first in the frame (before the cell's HTML, which cannot remove it by
 // leaving a tag open): answers a ping with "ready", sends the document's
-// height whenever it changes, and notes a refused external load.
+// height whenever it changes, notes a refused external load, and keeps an
+// in-document link (href="#", "#part") from loading the page into the frame
+// (the base of a srcdoc is the page's address). document.open() erases the
+// document's and the window's listeners, so they are added again twice a
+// second (adding the same function again changes nothing).
 function qpyodideHtmlReporter(token) {
-  return "(function(){var N='" + token + "',last=-1,timer=0,noted=0;" +
-    "function post(m){m.protocol='" + QPYODIDE_HTML_PROTOCOL + "';m.version=" + QPYODIDE_HTML_VERSION + ";m.token=N;parent.postMessage(m,'*');}" +
-    "function send(){timer=0;var d=document.documentElement,bar=Math.max(0,innerHeight-d.clientHeight)," +
+  return "(function(){var N='" + token + "',ID=0,last=-1,timer=0,noted=0,ro=null;" +
+    "function post(m){m.protocol='" + QPYODIDE_HTML_PROTOCOL + "';m.version=" + QPYODIDE_HTML_VERSION + ";m.token=N;m.id=ID;parent.postMessage(m,'*');}" +
+    "function send(){timer=0;if(!ID)return;var d=document.documentElement,bar=Math.max(0,innerHeight-d.clientHeight)," +
     "h=Math.ceil(d.getBoundingClientRect().height)+bar;if(h!==last){last=h;post({type:'size',height:h});}}" +
     "function later(){if(!timer)timer=setTimeout(send,0);}" +
-    "if(typeof ResizeObserver==='function')new ResizeObserver(later).observe(document.documentElement);" +
-    "addEventListener('load',later);" +
-    "addEventListener('message',function(e){var d=e.data;if(e.source===parent&&d&&d.protocol==='" + QPYODIDE_HTML_PROTOCOL + "'&&d.version===" +
-    QPYODIDE_HTML_VERSION + "&&d.type==='ping'&&typeof d.id==='number')post({type:'ready',id:d.id});});" +
+    "function onmessage(e){var d=e.data;if(e.source===parent&&d&&d.protocol==='" + QPYODIDE_HTML_PROTOCOL + "'&&d.version===" +
+    QPYODIDE_HTML_VERSION + "&&d.type==='ping'&&typeof d.id==='number'){ID=d.id;last=-1;post({type:'ready'});later();}}" +
+    "function onclick(e){var a=e.target&&e.target.closest&&e.target.closest('a[href],area[href]'),h=a&&a.getAttribute('href');" +
+    "if(typeof h!=='string'||(h!==''&&h.charAt(0)!=='#'))return;e.preventDefault();var id=h.slice(1),t;try{id=decodeURIComponent(id);}catch(x){}" +
+    "t=id&&(document.getElementById(id)||document.getElementsByName(id)[0]);if(t&&t.scrollIntoView)t.scrollIntoView();else scrollTo(0,0);}" +
     // The player of matplotlib asks for the Font Awesome stylesheet, which is replaced by the icons above: no note for that.
-    "document.addEventListener('securitypolicyviolation',function(e){if(noted||/font-awesome[^\\/]*\\.css/.test(e.blockedURI||''))return;noted=1;" +
+    "function onviolation(e){if(noted||/font-awesome[^\\/]*\\.css/.test(e.blockedURI||''))return;noted=1;" +
     "(function show(){if(!document.body){addEventListener('DOMContentLoaded',show);return;}" +
     "var n=document.createElement('div');n.className='qpyodide-csp-note';n.textContent=" + JSON.stringify(QPYODIDE_HTML_NOTE) + ";" +
-    "document.body.insertBefore(n,document.body.firstChild);later();})();});" +
-    "later();})();";
+    "document.body.insertBefore(n,document.body.firstChild);later();})();}" +
+    "function arm(){addEventListener('message',onmessage);addEventListener('click',onclick,true);addEventListener('load',later);" +
+    "document.addEventListener('securitypolicyviolation',onviolation);if(ro)ro.observe(document.documentElement);}" +
+    "if(typeof ResizeObserver==='function')ro=new ResizeObserver(later);" +
+    "arm();setInterval(arm,500);later();})();";
 }
 const qpyodideHtmlFrames = new Map();   // frame -> {token, loads, answered}
 
@@ -351,7 +366,7 @@ function qpyodideHtmlRemove(frame, why) {
 // The one page-wide listener. A message counts only when its source is the
 // window of a frame this file made, its origin is the opaque one ("null"), it
 // carries that frame's token, and it is exactly the answer to one of the
-// page's pings or a size of the protocol; the height is clamped.
+// page's latest ping or a size of the protocol; the height is clamped.
 function qpyodideHtmlMessage(event) {
   const data = event.data;
   if (event.origin !== "null" || !data || typeof data !== "object" || Array.isArray(data)) return;
@@ -360,8 +375,10 @@ function qpyodideHtmlMessage(event) {
   for (const [frame, state] of qpyodideHtmlFrames) {
     if (!frame.isConnected) { qpyodideHtmlFrames.delete(frame); continue; }
     if (!event.source || event.source !== frame.contentWindow) continue;
-    if (data.token !== state.token) return;
-    if (data.type === "ready") { if (Number.isInteger(data.id) && data.id > state.answered) state.answered = data.id; return; }
+    // The token and the id of the current load: a message of an earlier document of the frame, or one that
+    // answers a ping that was never sent, is not counted.
+    if (data.token !== state.token || data.id !== state.loads) return;
+    if (data.type === "ready") { state.answered = data.id; return; }
     if (typeof data.height !== "number" || !Number.isFinite(data.height) || data.height < 0) return;
     frame.style.height = Math.min(Math.ceil(data.height), QPYODIDE_HTML_MAX_HEIGHT) + "px";
     return;
@@ -395,12 +412,20 @@ async function qpyodideRenderHtmlOutput(targetDiv, html) {
   frame.style.border = "0"; frame.style.display = "block"; frame.style.width = "100%"; frame.style.height = "150px";
   const state = {token: qpyodideHtmlToken(), loads: 0, answered: 0};
   frame.addEventListener("load", () => {
-    // Every load is pinged; the document made here answers "ready". A load
-    // that is not answered is a document that is not ours: the frame left it
-    // (a meta refresh, a link, location set while it was parsed or later).
+    // Every load is pinged, and pinged again every second until it answers "ready" with the id. Ten
+    // pings in a row without an answer: the document is not ours (the frame left it: a meta refresh, a
+    // link, location set while it was parsed or later), and the frame is removed. A frame that is busy
+    // answers when it is free again; one that rewrote its own document (document.open) adds its listeners again.
     const id = ++state.loads;
-    try { frame.contentWindow.postMessage({protocol: QPYODIDE_HTML_PROTOCOL, version: QPYODIDE_HTML_VERSION, type: "ping", id}, "*"); } catch (error) { /* answered by the timer below */ }
-    setTimeout(() => { if (frame.isConnected && state.answered < id) qpyodideHtmlRemove(frame, "left its document"); }, QPYODIDE_HTML_READY_GRACE_MS);
+    let sent = 0;
+    const ping = () => {
+      if (!frame.isConnected || state.loads !== id || state.answered >= id) return;
+      if (sent >= QPYODIDE_HTML_PINGS) { qpyodideHtmlRemove(frame, "left its document"); return; }
+      sent++;
+      try { frame.contentWindow.postMessage({protocol: QPYODIDE_HTML_PROTOCOL, version: QPYODIDE_HTML_VERSION, type: "ping", id}, "*"); } catch (error) { /* the next ping tries again */ }
+      setTimeout(ping, QPYODIDE_HTML_PING_MS);
+    };
+    ping();
   });
   qpyodideHtmlFrames.set(frame, state);
   frame.srcdoc = qpyodideHtmlFrameDocument(String(html), getComputedStyle(wrapper).color, state.token);
