@@ -18,6 +18,9 @@ const packages = await H.lockPackages();
 const names = list => Object.keys(H.closure(packages, list)).sort();
 const START = ['pyodide_http', 'micropip'];                       // every page's start stage in auto
 const fetched = handle => Object.keys(H.fetchedPackages(handle.log, packages)).sort();
+// The cells that plot: without the interactive canvas, whose second Pyodide instance loads matplotlib on the
+// main thread (a download of its own, at a time of its own); the page of its own below has the canvas.
+const flat = code => H.cell(code, '#| canvas: false\n');
 const header = (options = '') => '---\ntitle: t\n' + (options ? 'pyodide:\n' + options : '') + '---\n';
 
 // Cells. The indirect ones build the module's name, so that a reading of the page's code does not see it.
@@ -33,16 +36,17 @@ const PAGES = {
   'none': header() + H.cell(CELLS.none),
   'numpy': header() + H.cell(CELLS.numpy),
   'scipy': header() + H.cell(CELLS.scipy),
-  'plot': header() + H.cell(CELLS.plot),
-  'numpy-plot': header() + H.cell(CELLS.numpy) + H.cell(CELLS.plot),
-  'networkx': header() + H.cell(CELLS.networkx),
-  'indirect': header() + H.cell(CELLS.indirect),
-  'indirect-de': header('  lang: de\n') + H.cell(CELLS.indirect),
-  'indirect-nn': header('  lang: nn\n') + H.cell(CELLS.indirect),
-  'indirect-sv': header('  lang: sv\n') + H.cell(CELLS.indirect),
+  'plot': header() + flat(CELLS.plot),
+  'numpy-plot': header() + H.cell(CELLS.numpy) + flat(CELLS.plot),
+  'plot-canvas': header() + H.cell(CELLS.plot),
+  'networkx': header() + flat(CELLS.networkx),
+  'indirect': header() + flat(CELLS.indirect),
+  'indirect-de': header('  lang: de\n') + flat(CELLS.indirect),
+  'indirect-nn': header('  lang: nn\n') + flat(CELLS.indirect),
+  'indirect-sv': header('  lang: sv\n') + flat(CELLS.indirect),
   'true-none': header('  preload-packages: true\n') + H.cell(CELLS.none),
   'true-scipy': header('  preload-packages: true\n') + H.cell(CELLS.scipy),
-  'true-indirect': header('  preload-packages: true\n') + H.cell(CELLS.indirect),
+  'true-indirect': header('  preload-packages: true\n') + flat(CELLS.indirect),
   'false-numpy': header('  preload-packages: false\n') + H.cell(CELLS.numpy),
   'false-none': header('  preload-packages: false\n') + H.cell(CELLS.none),
   'packages-listed': header('  packages: [networkx]\n') + H.cell(CELLS.none),
@@ -58,7 +62,8 @@ async function check(name, fn) {
   try { await fn(); console.log('ok   ' + name); } catch (error) {
     failures.push(name); console.log('FAIL ' + name + '\n' + (error.stack || error));
     // What the page said and which files it asked for last, to tell a race from a wrong list.
-    if (lastHandle) console.log('  console: ' + JSON.stringify(lastHandle.log.console.slice(-12)) + '\n  requests: ' + lastHandle.log.requests.filter(r => /\.whl$/.test(r.name)).map(r => r.name + ':' + r.bytes + (r.range ? '@' + r.range : '')).join(' '));
+    if (lastHandle) console.log('  page: ' + JSON.stringify(await lastHandle.page.evaluate(() => ({restarts: globalThis.__restarts, ready: globalThis.qpyodideCellsReady, status: document.querySelector('#qpyodide-status-message-area')?.innerText || null})).catch(e => String(e))));
+    if (lastHandle) console.log('  console: ' + JSON.stringify(lastHandle.log.console.slice(-12)) + '\n  requests: ' + lastHandle.log.requests.filter(r => /\.whl$/.test(r.name)).map(r => Math.round(r.t / 100) / 10 + 's ' + r.name.replace(/-.*/, '') + ':' + r.bytes + (r.range ? '@' + r.range : '')).join(' '));
   }
 }
 // Opens a page and waits for stage 2; remembers the numbers for the table.
@@ -122,13 +127,21 @@ await check('a scipy page: the scipy closure arrives in the start stage, not mat
   noErrors(h); await once(h); await h.context.close();
 });
 
-await check('a matplotlib page: matplotlib arrives in the start stage; the PNG appears, then the interactive canvas', async () => {
+await check('a matplotlib page: matplotlib arrives in the start stage and the run needs nothing more', async () => {
   const h = await ready('plot');
   assert.deepEqual(h.atReady, names([...START, 'matplotlib']));
   const at = h.log.requests.length;
   const out = await H.run(h);
   assert.equal(out.images + out.canvases > 0, true, 'a figure');
   assert.deepEqual(newPackageRequests(h, at).filter(name => !name.startsWith('matplotlib')), [], 'the run needs no other package');
+  noErrors(h); await once(h); await h.context.close();
+});
+
+await check('a matplotlib page with the canvas: the PNG appears, then the interactive canvas', async () => {
+  const h = await ready('plot-canvas');
+  assert.deepEqual(h.atReady, names([...START, 'matplotlib']));
+  const out = await H.run(h);
+  assert.equal(out.images + out.canvases > 0, true, 'a figure');
   await h.page.waitForSelector('#qpyodide-output-graph-area-1 canvas', {timeout: 120000});
   noErrors(h); await h.context.close();
 });
@@ -236,7 +249,7 @@ const LOCAL_PAGES = {
   'local-none': header() + H.cell(CELLS.none),
   'local-numpy': header() + H.cell(CELLS.numpy),
   'local-scipy': header() + H.cell(CELLS.scipy),
-  'local-indirect': header() + H.cell(CELLS.indirect),
+  'local-indirect': header() + flat(CELLS.indirect),
   'local-unknown': header() + H.cell('import json\nimport importlib\nimportlib.import_module("not" + "_a_package")')
 };
 const localDir = H.renderProject(Object.fromEntries(Object.entries(LOCAL_PAGES).map(([name, text]) => [name + '.qmd', text])), {components: COMPONENTS, filters: ['pyodide-interaktiv'], local: true});

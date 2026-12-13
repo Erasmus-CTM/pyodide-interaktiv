@@ -239,6 +239,7 @@ export async function open(browser, base, relative, {local = false} = {}) {
   // Whatever is not this machine's own (and not the CDN stand-in) is refused and listed.
   await context.route(url => { const host = new URL(url).hostname; return host !== '127.0.0.1' && !(host === 'cdn.jsdelivr.net' && !local); },
     route => { log.external.push(route.request().url()); return route.abort(); });
+  await context.addInitScript(() => { globalThis.__restarts = 0; addEventListener('qpyodide-runtime-restart', () => { globalThis.__restarts++; }); });
   const page = await context.newPage();
   page.on('pageerror', error => log.errors.push(error.message));
   page.on('console', message => { if (['error', 'warning'].includes(message.type())) log.console.push(message.type() + ': ' + message.text()); });
