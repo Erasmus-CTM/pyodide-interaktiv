@@ -7,6 +7,7 @@
 -- while the page starts, instead of at the first Run or Check:
 --
 --   ctm.python.add({source = code, origin = "py-exercise:label"})   -- Python text
+--   ctm.python.add({source = code, group = "pyodide-interaktiv"})   -- and whose own code it is
 --   ctm.python.add({packages = {"numpy"}})                          -- Pyodide package names
 --   ctm.python.finalize(doc)    -- ctm.ui.finalize calls it: <script id="ctm-python-preload">
 --
@@ -21,15 +22,17 @@
 -- bytes of download, a false negative costs a package that loads where it is
 -- imported (what happened before this list). It counts
 --   - an import statement anywhere in the text (also in a string, so exec("import
---     scipy") counts, and in a comment): `import a.b as c, d`, `from a import b`;
---   - a quoted name, so importlib.import_module("networkx") and
---     micropip.install("sympy") count;
+--     scipy") counts, and in a comment): `import a.b as c, d`, `from a import b`,
+--     also across a backslash continuation and with non-ASCII names;
+--   - a quoted name only as the argument of importlib.import_module(...),
+--     import_module(...) or __import__(...); other strings ("click", 'py') are
+--     text, not modules;
 --   - the words matplotlib, pylab and mpl_toolkits anywhere (%matplotlib inline);
 --   - the package names a component passes (`packages`).
 return function(ctm)
   local M = {}
   local data = nil
-  local found, origins = {}, {}   -- canonical package -> true; -> {origin, ...}
+  local found, origins, groups = {}, {}, {}   -- canonical package -> true; -> {origin, ...}; group -> {package -> true}
   local MARKER = "<!--ctm-python-generated-->"
 
   local function release()
@@ -48,6 +51,10 @@ return function(ctm)
       local package = imports[root]
       if package then into[package] = true end
     end
+    -- A backslash at the end of a line joins it with the next one.
+    text = text:gsub("\\\r?\n[ \t]*", " ")
+    -- An identifier: ASCII letters, digits and underscore, and any byte of a UTF-8 name.
+    local FIRST, REST = "[%a_\128-\255]", "[%w_\128-\255]"
 
     -- import a.b as c, d      (the root of each dotted name)
     local position = 1
@@ -57,13 +64,13 @@ return function(ctm)
       position = after + 1
       local index = after + 1
       while true do
-        local first, last, root = text:find("^([%a_][%w_]*)", index)
+        local first, last, root = text:find("^(" .. FIRST .. REST .. "*)", index)
         if not first then break end
         module(root)
         index = last + 1
-        local _, dotted = text:find("^[%w_%.]*", index)
+        local _, dotted = text:find("^[%w_%.\128-\255]*", index)
         index = dotted + 1
-        local _, alias = text:find("^%s+as%s+[%a_][%w_]*", index)
+        local _, alias = text:find("^%s+as%s+" .. FIRST .. REST .. "*", index)
         if alias then index = alias + 1 end
         local _, comma = text:find("^%s*,%s*", index)
         if not comma then break end
@@ -72,14 +79,14 @@ return function(ctm)
     end
 
     -- from a.b import c
-    for root in text:gmatch("%f[%w_]from%s+([%a_][%w_]*)") do module(root) end
+    for root in text:gmatch("%f[%w_]from%s+(" .. FIRST .. REST .. "*)") do module(root) end
 
-    -- "a.b", 'a-b': a module or a package name in quotes
-    for _, quote in ipairs({'"', "'"}) do
-      for name in text:gmatch(quote .. "([%a_][%w_%-%.]*)" .. quote) do
-        module(name:match("^[^%.]*"))
-        local package = canonical(name)
-        if known[package] then into[package] = true end
+    -- importlib.import_module("a.b"), import_module('a'), __import__("a"): the name in quotes
+    for _, call in ipairs({"import_module", "__import__"}) do
+      for _, quote in ipairs({'"', "'"}) do
+        for name in text:gmatch("%f[%w_]" .. call .. "%s*%(%s*" .. quote .. "([%a_][%w_%.]*)" .. quote) do
+          module(name:match("^[^%.]*"))
+        end
       end
     end
 
@@ -91,7 +98,7 @@ return function(ctm)
   end
 
   -- Adds what one source (Python text) or a list of package names needs to the page.
-  -- spec: {source = string, packages = {names}, origin = string}.
+  -- spec: {source = string, packages = {names}, origin = string, group = string}.
   function M.add(spec)
     if not quarto.doc.is_format("html") then return end
     assert(type(spec) == "table", "ctm.python.add needs a table")
@@ -105,6 +112,10 @@ return function(ctm)
       found[package] = true
       origins[package] = origins[package] or {}
       table.insert(origins[package], spec.origin or "unnamed source")
+      if type(spec.group) == "string" then
+        groups[spec.group] = groups[spec.group] or {}
+        groups[spec.group][package] = true
+      end
     end
   end
 
@@ -144,6 +155,18 @@ return function(ctm)
     return list
   end
 
+  -- The packages of one group (see add), in the list's order and names.
+  function M.group(name)
+    local all, list = {}, {}
+    for _, package in ipairs(M.packages()) do all[package] = true end
+    for package in pairs(groups[name] or {}) do
+      local label = release().packages[package]
+      if all[label] then list[#list + 1] = label end
+    end
+    table.sort(list)
+    return list
+  end
+
   -- Where each package of the list came from (origins of the add calls), for tests and messages.
   function M.origins() return origins end
 
@@ -159,7 +182,14 @@ return function(ctm)
     end
     local list = M.packages()
     if #list > 0 then
-      local json = quarto.json.encode({v = 1, release = release().release, packages = list})
+      local byGroup = {}
+      for name in pairs(groups) do
+        local own = M.group(name)
+        if #own > 0 then byGroup[name] = own end
+      end
+      local data = {v = 1, release = release().release, packages = list}
+      if next(byGroup) then data.groups = byGroup end
+      local json = quarto.json.encode(data)
         :gsub("<", "\\u003c"):gsub(">", "\\u003e"):gsub("&", "\\u0026")
       blocks:insert(pandoc.RawBlock("html", MARKER .. '<script type="application/json" id="ctm-python-preload">' .. json .. "</script>"))
     end

@@ -19,6 +19,10 @@ globalThis.qpyodideSetupPythonPackages = !(qpyodideInstallPythonPackagesList.ind
 // micropip and matplotlib, as before "auto" existed; false: none.
 // Explicit pyodide: packages entries still install when this is false.
 globalThis.qpyodidePreloadPackages = {{PRELOADPACKAGES}};
+// The page's list (the other components' packages too) is read the same way whichever
+// component asks for the worker first: this extension's own packages are stage 2, which its
+// Run waits for, the rest load after that; true and false leave the list out.
+globalThis.__ctmPagePackages = globalThis.qpyodidePreloadPackages === "auto" ? "pyodide-interaktiv" : false;
 globalThis.qpyodideExamOutput = {{EXAMOUTPUT}};
 globalThis.qpyodideStopAfter = {{STOPAFTER}};
 

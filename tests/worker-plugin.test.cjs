@@ -157,13 +157,22 @@ test('auto: no note for a module the lock does not provide, or when the cell fai
 });
 
 test('true, false and a page without the note: no package is loaded after a failure, as before', async () => {
-  for (const lateNote of [undefined, null, '']) {
+  for (const lateNote of [undefined, null]) {
     const py = missingModulePyodide(), p = plugin(py);
     const result = await p.registered.commands.runCell({code: 'IMPORT matplotlib', lateNote});
     assert.deepEqual(result.entries.map(e => e.type), ['stderr']);
     assert.deepEqual(py.imports, [], 'loadPackagesFromImports is not called for the failure');
     assert.ok(!py.loadedPackages.matplotlib);
   }
+});
+
+test('L3: an empty note (a cell the learner cannot run again) loads the package silently and says which module, so the page can run the cell once more', async () => {
+  const py = missingModulePyodide(), p = plugin(py);
+  const result = await p.registered.commands.runCell({code: 'IMPORT matplotlib', lateNote: ''});
+  assert.deepEqual(result.entries.map(e => e.type), ['stderr'], 'the traceback only, no note');
+  assert.equal(result.loaded, 'matplotlib');
+  assert.ok(py.loadedPackages.matplotlib);
+  assert.equal((await p.registered.commands.runCell({code: 'IMPORT mymodule', lateNote: ''})).loaded, null);
 });
 
 test('auto: the module name in the note is a plain name (never markup), and a failed load adds nothing', async () => {

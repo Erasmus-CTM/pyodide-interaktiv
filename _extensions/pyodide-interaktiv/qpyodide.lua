@@ -614,7 +614,7 @@ local function setPyodideOptionsFromSettings(meta)
   if #packages > 0 then
     installPythonPackagesList = table.concat(packages, ", ")
     -- With auto, the page's package list (ctm.python) names them too.
-    if preloadPackages == '"auto"' then ctm.python.add({packages = (S.list("pyodide", "packages")), origin = "pyodide-interaktiv: packages"}) end
+    if preloadPackages == '"auto"' then ctm.python.add({packages = (S.list("pyodide", "packages")), origin = "pyodide-interaktiv: packages", group = "pyodide-interaktiv"}) end
   end
   return meta
 end
@@ -1662,10 +1662,12 @@ local function finalizePendingCell(entry)
   })
   -- preload-packages: auto: the cell's imports go into the page's list of
   -- Pyodide packages (ctm.python), which the page worker loads while the page
-  -- starts. Every kind of cell: interactive, startup, hidden. true and false
-  -- keep their meaning: true loads its fixed set, false nothing.
+  -- starts. Every kind of cell: interactive, startup, hidden. The Run buttons
+  -- wait for these (the group), not for the packages of other components.
+  -- true and false keep their meaning: true loads its fixed set, false nothing,
+  -- and neither reads the list.
   if preloadPackages == '"auto"' then
-    ctm.python.add({source = entry.code, origin = "pyodide-interaktiv:" .. id})
+    ctm.python.add({source = entry.code, origin = "pyodide-interaktiv:" .. id, group = "pyodide-interaktiv"})
   end
   return pandoc.RawInline("html", qPyodideJSCellInsertionCode(qPyodideCounter))
 end

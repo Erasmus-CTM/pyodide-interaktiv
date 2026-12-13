@@ -27,7 +27,7 @@ const CELLS = [
 
 // A page as qpyodide.lua writes it: the settings, ctm-libs' catalogue and
 // worker, then this extension's modules in their order.
-function page({cells = CELLS, isolated = false, preloadPackages = true, pageList = null, packages = [''], coiOutcome = 'unavailable', initialUI = Promise.resolve(), stopAfter = 20} = {}) {
+function page({cells = CELLS, isolated = false, preloadPackages = true, pageList = null, pageGroups = null, packages = [''], coiOutcome = 'unavailable', initialUI = Promise.resolve(), stopAfter = 20} = {}) {
   const dom = new JSDOM('<header id="title-block-header"></header><main>'
     + cells.map(cell => `<div id="qpyodide-insertion-location-${cell.id}"></div>`).join('') + '</main>',
   {url: 'https://course.invalid/page.html', runScripts: 'outside-only'});
@@ -38,7 +38,7 @@ function page({cells = CELLS, isolated = false, preloadPackages = true, pageList
   if (pageList) {
     const list = w.document.createElement('script');
     list.type = 'application/json'; list.id = 'ctm-python-preload';
-    list.textContent = JSON.stringify({v: 1, release: '0.28.3', packages: pageList});
+    list.textContent = JSON.stringify({v: 1, release: '0.28.3', packages: pageList, ...(pageGroups ? {groups: pageGroups} : {})});
     w.document.body.appendChild(list);
   }
   const workers = [];
@@ -462,18 +462,18 @@ test('repeated initial failures remain explicitly retryable with one status owne
  await p.stage1(2);p.workers[2].reply({type:'setup',ok:true});await tick();await tick();assert.equal(p.w.qpyodideCellsReady,true);assert.equal(p.w.document.querySelectorAll('.ctm-python-status').length,1);p.w.close();
 });
 
-test('preload-packages: auto starts stage 2 with pyodide_http and micropip and the page\'s list; true keeps its three; false loads nothing, not even the list', () => {
+test('H1/M1: auto starts stage 2 with pyodide_http, micropip and this extension\'s own packages, the rest of the page\'s list is late; true keeps its three and false nothing, neither reads the list', () => {
   const background = options => {
-    const p = page({cells: [CELLS[0]], pageList: ['numpy', 'scipy'], ...options});
+    const p = page({cells: [CELLS[0]], pageList: ['numpy', 'scipy', 'sympy'], pageGroups: {'pyodide-interaktiv': ['numpy'], 'py-exercise': ['scipy']}, ...options});
     const init = p.workers[0].posted.find(m => m.type === 'init');
     p.w.close();
     return JSON.parse(JSON.stringify(init.config.background));
   };
   const run = 'import pyodide_http\npyodide_http.patch_all()';
-  assert.deepEqual(background({preloadPackages: 'auto'}), {packages: ['pyodide_http', 'micropip'], run, optional: ['numpy', 'scipy']});
-  assert.deepEqual(background({preloadPackages: true}), {packages: ['pyodide_http', 'micropip', 'matplotlib'], run, optional: ['numpy', 'scipy']});
+  assert.deepEqual(background({preloadPackages: 'auto'}), {packages: ['pyodide_http', 'micropip'], run, optional: ['numpy'], late: ['scipy', 'sympy']}, 'Run waits for numpy only');
+  assert.deepEqual(background({preloadPackages: true}), {packages: ['pyodide_http', 'micropip', 'matplotlib'], run}, 'true: the fixed set, the page list off');
   assert.deepEqual(background({preloadPackages: false}), {}, 'a plain Python IDE');
-  assert.deepEqual(background({preloadPackages: undefined}), {packages: ['pyodide_http', 'micropip', 'matplotlib'], run, optional: ['numpy', 'scipy']}, 'settings of an older render mean true');
+  assert.deepEqual(background({preloadPackages: undefined}), {packages: ['pyodide_http', 'micropip', 'matplotlib'], run}, 'settings of an older render mean true');
   const none = page({cells: [CELLS[0]], preloadPackages: 'auto'});
   assert.deepEqual(JSON.parse(JSON.stringify(none.workers[0].posted.find(m => m.type === 'init').config.background)), {packages: ['pyodide_http', 'micropip'], run}, 'no page list, nothing optional');
   none.w.close();
@@ -490,4 +490,37 @@ test('only auto passes the note for a package that had to be loaded late (the sa
     assert.equal(run.lateNote, expected === 'late' ? p.w.QP_L.lateLoaded : null, String(mode));
     p.w.close();
   }
+});
+
+test('L3: a cell without a Run button is run again, once, by the page when the safety net loaded a package; a cell with a Run button is not', async () => {
+  const p = page({preloadPackages: 'auto'});
+  const [worker] = p.workers;
+  await p.stage1(0); worker.reply({type: 'setup', ok: true}); await tick();
+  // Answer every run: the first run of the output cell 2 and the first run of the setup cell 3 report a package loaded.
+  const seen = new Map();
+  const answerAll = () => {
+    for (const message of worker.posted.filter(m => m.type === 'runCell' && !seen.has(m.id))) {
+      const first = [...seen.values()].filter(code => code === message.code).length === 0;
+      seen.set(message.id, message.code);
+      const loaded = first && (message.code.includes('OUT') || message.code.includes('SETUP_VALUE = 5')) ? 'matplotlib' : null;
+      worker.reply({type: 'result', id: message.id, value: {entries: [{type: 'stdout', message: 'ran ' + message.code}], images: [], loaded}});
+    }
+  };
+  for (let i = 0; i < 12; i++) { answerAll(); await tick(); }
+  const runs = worker.posted.filter(m => m.type === 'runCell');
+  const byCode = code => runs.filter(m => m.code === code);
+  assert.equal(byCode('print("OUT", SETUP_VALUE)').length, 2, 'the output cell is run again, once');
+  assert.equal(byCode('SETUP_VALUE = 5').length, 2, 'the setup cell is run again, once');
+  assert.equal(byCode('print("LATER")').length, 1, 'a cell that needed nothing is run once');
+  // An empty note: the worker loads the package and says nothing; the rerun asks for none.
+  assert.deepEqual(byCode('print("OUT", SETUP_VALUE)').map(m => m.lateNote), ['', null]);
+  // A cell with a Run button: the note, no second run by the page.
+  p.runButtons()[0].click(); await tick(); await tick();
+  const clicked = worker.posted.filter(m => m.type === 'runCell' && m.code === 'print(6 * 7)');
+  assert.equal(clicked.length, 1);
+  assert.equal(clicked[0].lateNote, p.w.QP_L.lateLoaded);
+  worker.reply({type: 'result', id: clicked[0].id, value: {entries: [], images: [], loaded: 'matplotlib'}});
+  for (let i = 0; i < 4; i++) await tick();
+  assert.equal(worker.posted.filter(m => m.type === 'runCell' && m.code === 'print(6 * 7)').length, 1, 'the learner runs it again');
+  p.w.close();
 });

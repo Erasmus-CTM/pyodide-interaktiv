@@ -130,8 +130,9 @@ globalThis.qpyodideStartupPhaseDone = false;
  *   animations – automatically detected animations as ready-made player HTML,
  *   images     – the remaining matplotlib figures as base64 PNGs,
  *   pickles    – the same figures as base64 pickle (empty without wantPickle)
+ * @param {object} options {rerun: true} for a cell without a Run button (see below)
  */
-async function qpyodideExecutePython(code, wantPickle, handlers) {
+async function qpyodideExecutePython(code, wantPickle, handlers, options = {}) {
   const pyodide = await qpyodideReady;
   // This extension's cells run once the extra packages are there (D2), or
   // without them when they failed; they wait here, before the worker's
@@ -142,14 +143,19 @@ async function qpyodideExecutePython(code, wantPickle, handlers) {
   } catch (err) {
     if (err && err.restarted) throw err;
   }
+  // preload-packages "auto": a cell that fails because a package was missing gets it loaded (the worker's
+  // safety net). A cell the learner can run says so and is not run again by itself. A cell without a Run
+  // button (options.rerun: startup and output cells) has no one to run it again: it is run again, once.
+  const auto = globalThis.qpyodidePreloadPackages === "auto";
+  const lateNote = auto ? (options.rerun ? "" : QP_L.lateLoaded) : null;
   const result = await MathExerciseRuntime.transaction(pyodide,
     async () => {
       await pyodide.prepareCell(code);
       handlers?.onRunning?.();
-      return pyodide.runCell(code, globalThis.qpyodideExamOutput ? false : wantPickle,
-        globalThis.qpyodideExamOutput === true,
-        // preload-packages "auto": the note for a package that had to be loaded late (the worker's safety net)
-        globalThis.qpyodidePreloadPackages === "auto" ? QP_L.lateLoaded : null);
+      const wantImages = globalThis.qpyodideExamOutput ? false : wantPickle;
+      const first = await pyodide.runCell(code, wantImages, globalThis.qpyodideExamOutput === true, lateNote);
+      if (!(auto && options.rerun && first.loaded)) return first;
+      return pyodide.runCell(code, wantImages, globalThis.qpyodideExamOutput === true, null);
     }, handlers);
   result.text = result.entries.map((entry) => entry.message).join("\n");
   return result;
@@ -1534,7 +1540,7 @@ class OutputCell extends BaseCell {
   // duplicating output.
   async runStartup() {
     const result = await qpyodideExecutePython(
-      this.code, globalThis.qpyodideCanvasWanted?.(this.options)
+      this.code, globalThis.qpyodideCanvasWanted?.(this.options), undefined, {rerun: true}
     );
 
     this.loadingContainer.remove();
@@ -1559,7 +1565,7 @@ class OutputCell extends BaseCell {
 class SetupCell extends BaseCell {
   async runStartup() {
     // Output and any plots are deliberately discarded
-    await qpyodideExecutePython(this.code);
+    await qpyodideExecutePython(this.code, undefined, undefined, {rerun: true});
   }
 }
 

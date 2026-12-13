@@ -141,6 +141,7 @@ return {
     ["magic"] = "python-magic",
     ["markupsafe"] = "markupsafe",
     ["matplotlib"] = "matplotlib",
+    ["matplotlib_inline"] = "matplotlib-inline",
     ["memory_allocator"] = "memory-allocator",
     ["micropip"] = "micropip",
     ["mmh3"] = "mmh3",

@@ -130,9 +130,14 @@ function qpyodideStartWorker() {
   env: { ...qpyodideCustomizedPyodideOptions.env, MPLBACKEND: "AGG" },
   packages: qpyodideSetupPythonPackages ? qpyodideInstallPythonPackagesList : [],
   background: qpyodideBackground(),
-  // preload-packages: false is a plain Python IDE: not even the packages other
-  // components named for the page are loaded.
-  pagePackages: globalThis.qpyodidePreloadPackages !== false,
+  // The page's list of packages (ctm.python): only in auto. This extension's own
+  // packages (its cells' imports) are stage 2, which its Run buttons wait for;
+  // the packages other components named load after that, in the background.
+  // true keeps its fixed set (pyodide_http, micropip, matplotlib) and false is a
+  // plain Python IDE: neither reads the list. The settings script sets the same
+  // as the page-wide globalThis.__ctmPagePackages, which a component that starts
+  // the worker earlier cannot override.
+  pagePackages: globalThis.qpyodidePreloadPackages === "auto" ? "pyodide-interaktiv" : false,
   pluginURLs,
   plugin: pluginURLs.length ? undefined : QPYODIDE_WORKER_PLUGIN,
   examOutput: globalThis.qpyodideExamOutput === true,

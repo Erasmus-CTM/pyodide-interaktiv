@@ -210,6 +210,10 @@ test('preload-packages: auto is the default; true, false, 1, 0 and auto keep the
   assert.equal(r.status, 0, r.stderr);
   const got = Object.fromEntries(['none', 'auto', 'yes', 'no', 'one', 'zero', 'text', 'bad'].map(n => [n, settings(dir, n + '.qmd').qpyodidePreloadPackages]));
   assert.deepEqual(got, { none: 'auto', auto: 'auto', yes: true, no: false, one: true, zero: false, text: true, bad: 'auto' });
+  // M1: the page-wide setting for the page worker: auto reads the page's list (this extension's own packages are stage 2),
+  // true keeps its fixed set and false is a plain IDE, neither reads the list, whichever component asks for the worker first.
+  const wide = Object.fromEntries(['none', 'auto', 'yes', 'no', 'one', 'zero'].map(n => [n, settings(dir, n + '.qmd').__ctmPagePackages]));
+  assert.deepEqual(wide, { none: 'pyodide-interaktiv', auto: 'pyodide-interaktiv', yes: false, no: false, one: false, zero: false });
   assert.match(r.stderr, /preload-packages must be auto, true or false \(or 1 or 0\) \(found maybe in bad\.qmd\); using auto/);
 }));
 

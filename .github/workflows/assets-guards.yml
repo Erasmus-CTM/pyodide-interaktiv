@@ -14,7 +14,7 @@ env:
   # Now the ctm-libs commit with the page's package list (API level 4, ctm-libs PR 73), which this
   # extension needs; the same commit as .github/ctm-libs-source.json (the assets and store changes
   # are in its history).
-  ASSETS_LIB_REF: c32222aded910307e45455d61f055ad6bc953386
+  ASSETS_LIB_REF: b8600b18e37122dbbb5373871dce24f4f37d4e99
 
 jobs:
   guards:

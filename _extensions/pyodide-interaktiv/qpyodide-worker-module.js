@@ -221,6 +221,7 @@ registerPlugin(function (api) {
     api.capture.start();
     const pyodide = api.pyodide();
     let resultValue;
+    let loaded = null;   // the module of a package the safety net loaded
     try {
       await pyodide.loadPackagesFromImports(code);
       await ensurePlotSetup(pyodide);
@@ -236,10 +237,16 @@ registerPlugin(function (api) {
       // would silently show nothing at all in the terminal.
       const message = String(err);
       api.capture.push({ message: message, type: "stderr" });
-      // lateNote (the localised text with {names}) is set only for "auto".
-      if (typeof lateNote === "string" && lateNote) {
+      // lateNote (the localised text with {names}) is set only for "auto". An
+      // empty one loads the package and says nothing: the page runs the cell
+      // again by itself (a cell without a Run button, which the learner
+      // cannot run again).
+      if (typeof lateNote === "string") {
         const module = await loadMissingModule(pyodide, message);
-        if (module) api.capture.push({ message: lateNote.replace("{names}", () => module), type: "stderr" });
+        if (module) {
+          loaded = module;
+          if (lateNote) api.capture.push({ message: lateNote.replace("{names}", () => module), type: "stderr" });
+        }
       }
     }
 
@@ -284,7 +291,8 @@ registerPlugin(function (api) {
       pickles: pickles,
       pickleErrors: pickleErrors,
       animations: animations,
-      animationErrors: animationErrors
+      animationErrors: animationErrors,
+      loaded: loaded
     };
   }
 

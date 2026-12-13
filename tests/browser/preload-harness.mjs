@@ -1,3 +1,7 @@
+// The canonical copy of this file is Erasmus-CTM/pyodide-interaktiv tests/browser/preload-harness.mjs.
+// py-exercise and math-exercise carry byte-identical copies; each repository's
+// tests/preload-harness-copy.test.* checks the SHA-256 of its copy. Change the file in
+// pyodide-interaktiv first, copy it to the other two, and update the hash in all three tests.
 // A harness for the browser tests of the page-wide package preload: real Quarto
 // pages, real Chromium, real Pyodide. Every request is recorded, with its size.
 //

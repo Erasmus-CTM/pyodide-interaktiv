@@ -39,6 +39,7 @@ const PAGES = {
   'plot': header() + flat(CELLS.plot),
   'numpy-plot': header() + H.cell(CELLS.numpy) + flat(CELLS.plot),
   'plot-canvas': header() + H.cell(CELLS.plot),
+  'indirect-canvas': header() + H.cell(CELLS.indirect),
   'networkx': header() + flat(CELLS.networkx),
   'indirect': header() + flat(CELLS.indirect),
   'indirect-de': header('  lang: de\n') + flat(CELLS.indirect),
@@ -142,6 +143,35 @@ await check('a matplotlib page with the canvas: the PNG appears, then the intera
   assert.deepEqual(h.atReady, names([...START, 'matplotlib']));
   const out = await H.run(h);
   assert.equal(out.images + out.canvases > 0, true, 'a figure');
+  await h.page.waitForSelector('#qpyodide-output-graph-area-1 canvas', {timeout: 120000});
+  noErrors(h); await h.context.close();
+});
+
+// The canvas of a plot is drawn by a second Pyodide instance on the page, which loads matplotlib and its
+// dependencies itself. It takes the wheels the worker verified and kept in the Cache Storage: no wheel is
+// downloaded a second time after the start (13 MB before).
+const CORE = ['pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json', 'pyodide.asm.js', 'pyodide.mjs'];
+const coreCount = handle => Object.fromEntries(CORE.map(name => [name, handle.log.requests.filter(r => r.name === name).length]));
+await check('M3: the interactive canvas (a second Pyodide instance) downloads no wheel again', async () => {
+  const h = await ready('plot-canvas');
+  assert.deepEqual(h.atReady, names([...START, 'matplotlib']));
+  const before = h.log.requests.length;
+  const coreAtReady = coreCount(h);
+  await H.run(h);
+  await h.page.waitForSelector('#qpyodide-output-graph-area-1 canvas', {timeout: 120000});
+  await h.page.waitForTimeout(1500);
+  assert.deepEqual(newPackageRequests(h, before), [], 'no wheel after the start, the canvas instance took them from the worker\'s verified copies');
+  noErrors(h);
+  console.log('     canvas instance, core files requested at ready / at the canvas: ' + JSON.stringify(coreAtReady) + ' / ' + JSON.stringify(coreCount(h)));
+  await h.context.close();
+});
+
+await check('M3: when the Cache Storage does not have a wheel (an indirect import loaded by Pyodide itself), the canvas still draws, from the network with its integrity check', async () => {
+  const h = await ready('indirect-canvas');
+  const first = await H.run(h);
+  assert.match(first.text, /ModuleNotFoundError/);
+  const second = await H.run(h);
+  assert.ok(second.images + second.canvases > 0, second.text);
   await h.page.waitForSelector('#qpyodide-output-graph-area-1 canvas', {timeout: 120000});
   noErrors(h); await h.context.close();
 });
@@ -250,6 +280,7 @@ const LOCAL_PAGES = {
   'local-numpy': header() + H.cell(CELLS.numpy),
   'local-scipy': header() + H.cell(CELLS.scipy),
   'local-indirect': header() + flat(CELLS.indirect),
+  'local-plot': header() + H.cell(CELLS.plot),
   'local-unknown': header() + H.cell('import json\nimport importlib\nimportlib.import_module("not" + "_a_package")')
 };
 const localDir = H.renderProject(Object.fromEntries(Object.entries(LOCAL_PAGES).map(([name, text]) => [name + '.qmd', text])), {components: COMPONENTS, filters: ['pyodide-interaktiv'], local: true});
@@ -258,6 +289,7 @@ H.renderQuarto(localDir);
 const localSite = await H.serve(localDir);
 async function readyLocal(name) {
   const handle = await H.open(browser, localSite.base, name + '.html', {local: true});
+  lastHandle = handle;
   const t = await H.whenReady(handle);
   const found = H.fetchedPackages(handle.log, packages);
   results.push({label: name, ready: t, requests: handle.log.requests.length, bytes: H.totalBytes(handle.log),
@@ -283,6 +315,17 @@ await check('local assets: the page\'s package arrives in the start stage, from 
   assert.deepEqual(numpy.atReady, names([...START, 'numpy']));
   assert.equal((await H.run(numpy)).text, '10');
   offline(numpy); await numpy.context.close();
+});
+
+await check('M3, local assets: the interactive canvas downloads no wheel again, and nothing leaves the build\'s folder', async () => {
+  const h = await readyLocal('local-plot');
+  assert.deepEqual(h.atReady, names([...START, 'matplotlib']));
+  const before = h.log.requests.length;
+  await H.run(h);
+  await h.page.waitForSelector('#qpyodide-output-graph-area-1 canvas', {timeout: 120000});
+  await h.page.waitForTimeout(1500);
+  assert.deepEqual(newPackageRequests(h, before), []);
+  offline(h); await h.context.close();
 });
 
 await check('local assets: a package outside the subset is not preloaded, not fetched from anywhere, and a cell that imports it fails with no note', async () => {

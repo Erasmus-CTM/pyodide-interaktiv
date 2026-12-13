@@ -458,17 +458,36 @@ warns and uses `auto`).
   example), gets matplotlib and the plot setup; a page with no import
   outside the standard library loads no wheel beyond the two above, so it is
   ready sooner and fetches less. The reading is textual: an import statement
-  counts wherever it stands, also in a comment or a string, and so does the
-  name of a package in quotes; a module the lock does not know, a standard
-  library module and a module of your own load nothing. No wheel is repacked or
-  changed, and the same list serves every CTM component on the page
-  (`py-exercise`, `math-exercise`), whose code is added to it, so a package
-  is fetched once. In a build with local assets only packages of the local
-  subset are on the list; nothing is fetched from PyPI.
+  counts wherever it stands (also in a comment or a string, across a backslash
+  continuation, with non-ASCII names), and so does a module name that is the
+  argument of `importlib.import_module(...)`, `import_module(...)` or
+  `__import__(...)`; other strings (`"click"`) are text, not modules. A module
+  the lock does not know, a standard library module and a module of your own
+  load nothing. No wheel is repacked or changed. The same list serves every CTM
+  component on the page (`py-exercise`, `math-exercise` add their code to it),
+  so a package is fetched once. This extension's own packages (what its cells
+  import and `pyodide: packages`) are loaded before Run is enabled; the
+  packages the other components need follow in the background, and no Run waits
+  for them (a Run or a Check that needs one before it has arrived shares the
+  download that is under way). In a build with local assets only packages of
+  the local subset are on the list; nothing is fetched from PyPI.
 - `true`. The fixed set of the earlier versions: pyodide_http, micropip and
-  matplotlib with their dependencies, whatever the page imports.
+  matplotlib with their dependencies, whatever the page imports. The page's
+  list is not read: the packages other components name are not loaded early
+  (they load when their Check imports them, as before). The setting is page-wide: it
+  holds whichever component asks for the Python worker first.
 - `false`. A plain Python IDE: nothing is preloaded and the HTTP patch is
-  not run.
+  not run; the page's list is not read either.
+
+What loads at the start, by value (the page's list is the imports of all CTM
+components on the page, `py-exercise` and `math-exercise` included):
+
+| | this extension's cells | other components' code on the page | a cell that imports a missing package |
+|---|---|---|---|
+| `auto` | its own imports, before Run is enabled | after that, in the background; no Run waits | the safety net loads it and says so |
+| `true` | the fixed set (matplotlib), before Run is enabled | not preloaded; loaded when their Check imports it | loaded when it imports it, no note |
+| `false` | nothing | not preloaded | loaded when it imports it, no note |
+| no `pyodide-interaktiv` on the page | not applicable | `py-exercise` and `math-exercise` load the whole list in the start stage, as before: their first Check finds its packages | not applicable |
 
 Explicit `pyodide: packages` entries install in every mode. Each run still
 resolves the imports of its code, so a package that was not preloaded loads
@@ -493,12 +512,16 @@ checks on the page can run. Then pyodide_http, micropip and, in `auto`, the
 packages the page's code imports (in `true`, matplotlib) load
 in the background without getting in a check's way: they download in small
 pieces that pause while a check downloads, and install while nothing else
-runs. This extension's cells wait for both: the status line says "Ready"
-and Run is enabled only then, as before. The plot setup (importing
+runs. This extension's cells wait for those (its own packages): the status
+line says "Ready" and Run is enabled only then, as before. The packages that
+other components on the page need load after that, and nothing waits for them. The plot setup (importing
 `pyplot`) runs with the first cell run after matplotlib is loaded, startup cells included. If the
-extra packages cannot be loaded, the status line says that plots are not
-available (whatever the missing package was) and offers **Retry**; other cells run anyway (a cell that imports
-matplotlib shows the error). After a restart, Run waits for the new start,
+extra packages cannot be loaded, the status line says that some packages
+could not be loaded and names the first one, and offers **Retry**; other cells run anyway (a cell that imports
+that package shows the error). The sentence begins "Plots are not available", which was written for matplotlib;
+in `auto` the required packages are pyodide_http and micropip, so it can name one of those while plots work.
+(A failed download of a package from the page's list is not this failure: it is a console warning, and the
+package loads when a cell imports it.) After a restart, Run waits for the new start,
 and the startup cells run again from the setup cells on. A Run clicked during
 the startup phase waits for it; Runs clicked on several cells then run in
 click order. `qpyodideStartupPhaseDone`
@@ -853,8 +876,12 @@ want a reset.
 
 Set `pyodide: {output-mode: exam, preload-packages: false}` for the exam IDE
 with nothing preloaded; with the default `auto` the exam page loads the
-packages its own cells import at the start (so a learner's first Run finds them
-without a download, which matters on a slow exam network) and nothing else.
+packages its own cells import before Run is enabled (so a learner's first Run
+finds them without a download, which matters on a slow exam network), and then,
+in the background, the packages the other CTM components on the page need
+(`py-exercise`, `math-exercise`): on an exam page that has both, those download
+too, unless you set `preload-packages: true` (only matplotlib, nothing from
+other components) or `false`.
 Exam output contains text and PNG images. Returned HTML is literal text;
 JavaScript animations and canvas upgrades are disabled. Ordinary courses keep
 `output-mode: rich`. An explicitly requested canvas upgrade in that mode still
