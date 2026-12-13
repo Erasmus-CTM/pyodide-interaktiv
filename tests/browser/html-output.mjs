@@ -285,7 +285,7 @@ await check('a link to #part works as in a page: :target applies and hashchange 
   await context.close();
 });
 
-await check('a relative link does not load the site of the page into the frame, and the frame that followed it is removed', async () => {
+await check('a relative link never loads the site of the page into the frame', async () => {
   const {context, page} = await open();
   await page.evaluate(() => render('<a id="a" href="page2.html" style="display:block;width:200px;height:40px">next</a>'));
   await frameOf(page);
@@ -297,9 +297,16 @@ await check('a relative link does not load the site of the page into the frame, 
   assert.deepEqual(requests.filter(url => url !== '/' && url !== '/renderer.js'), [], 'no request: ' + JSON.stringify(requests));
   const inner = await (await page.$('#cells iframe')).contentFrame();
   assert.equal(await inner.evaluate(() => !!document.getElementById('host-marker')), false);
-  // The frame has left its document (a link to another page), as for any other link out of it: removed.
-  await page.waitForFunction(() => document.querySelectorAll('#cells iframe').length === 0, null, {timeout: 20000});
+  // Chromium takes the link as a navigation to about:blank#blocked, and the frame is removed as for any link out of it;
+  // Firefox and WebKit do nothing with it, and the frame stays in its own document. Never the host site.
+  await page.waitForTimeout(STAYS_MS);
   assert.deepEqual(requests.filter(url => url !== '/' && url !== '/renderer.js'), []);
+  if (await frameCount(page) === 1) {
+    const here = await (await page.$('#cells iframe')).contentFrame();
+    assert.match(await here.evaluate(() => location.href), /^about:srcdoc/);
+  } else {
+    assert.match(await page.evaluate(() => document.getElementById('cells').textContent), /stopped responding or left its frame/);
+  }
   await context.close();
 });
 
