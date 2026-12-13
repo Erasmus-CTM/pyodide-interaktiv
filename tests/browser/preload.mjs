@@ -52,14 +52,19 @@ const PAGES = {
 
 const results = [];
 const failures = [];
-let site = null, browser = null, cdn = null;
+let site = null, browser = null, cdn = null, lastHandle = null;
 async function check(name, fn) {
   if (only.length && !only.some(o => name.startsWith(o))) return;
-  try { await fn(); console.log('ok   ' + name); } catch (error) { failures.push(name); console.log('FAIL ' + name + '\n' + (error.stack || error)); }
+  try { await fn(); console.log('ok   ' + name); } catch (error) {
+    failures.push(name); console.log('FAIL ' + name + '\n' + (error.stack || error));
+    // What the page said and which files it asked for last, to tell a race from a wrong list.
+    if (lastHandle) console.log('  console: ' + JSON.stringify(lastHandle.log.console.slice(-12)) + '\n  requests: ' + lastHandle.log.requests.filter(r => /\.whl$/.test(r.name)).map(r => r.name + ':' + r.bytes + (r.range ? '@' + r.range : '')).join(' '));
+  }
 }
 // Opens a page and waits for stage 2; remembers the numbers for the table.
 async function ready(name, label = name) {
   const handle = await H.open(browser, site.base, name + '.html');
+  lastHandle = handle;
   const t = await H.whenReady(handle);
   const row = {label, ready: t, requests: handle.log.requests.length, bytes: H.totalBytes(handle.log),
     pyodide: H.sum(handle.log.requests.filter(r => /\/pyodide\//.test(r.url)).map(r => r.bytes)), packages: Object.keys(H.fetchedPackages(handle.log, packages)).length,
