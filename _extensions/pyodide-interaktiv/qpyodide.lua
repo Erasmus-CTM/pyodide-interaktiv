@@ -4,7 +4,7 @@
 -- branch is still 1.6, without ctm-libs, until step 8). ctm.feedback is
 -- touched only inside the filter functions (step-3 design §18.4).
 local ctm = dofile(quarto.utils.resolve_path("ctm-bootstrap.lua"))("pyodide-interaktiv",
-  {standalone = "quarto add Erasmus-CTM/pyodide-interaktiv@feature/shared-feedback-integration", api = 3})
+  {standalone = "quarto add Erasmus-CTM/pyodide-interaktiv@feature/shared-feedback-integration", api = 4})
 local feedback = nil
 local INSTALL = "quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz"
 local STANDALONE = "quarto add Erasmus-CTM/pyodide-interaktiv@feature/shared-feedback-integration"
@@ -124,7 +124,9 @@ local homeDir = "/home/pyodide"
 
 -- Define whether a startup status message should be displayed
 local showStartUpMessage = "true"
-local preloadPackages = "true"
+-- pyodide: preload-packages, as the JavaScript literal the settings script gets:
+-- "auto" (default), true or false.
+local preloadPackages = '"auto"'
 local examOutput = "false"
 local stopAfter = 20
 
@@ -532,6 +534,23 @@ local pageHasCells = false
 -- in both builds (feedback.selection), so both fail alike.
 local feedbackWanted = true
 
+-- preload-packages: auto (the default, also for an empty value), or the on/off
+-- values of the other options. true and false keep the meaning they had before
+-- auto existed. Returns the JavaScript literal for the settings script.
+local function preloadSetting()
+  local S = ctm.settings
+  local value, origin = S.get("pyodide", "preload-packages")
+  if value == nil or value == "" then return '"auto"' end
+  local word = type(value) == "string" and value:lower() or value
+  if word == "auto" then return '"auto"' end
+  if value == true or word == "true" or value == 1 or word == "1" then return "true" end
+  if value == false or word == "false" or value == 0 or word == "0" then return "false" end
+  quarto.log.warning("pyodide: preload-packages must be auto, true or false (or 1 or 0) (found "
+    .. tostring(type(value) == "table" and quarto.json.encode(value) or value)
+    .. (origin and (" in " .. origin) or "") .. "); using auto.")
+  return '"auto"'
+end
+
 -- `pyodide:` on HTML pages (1.9): ctm-libs' settings reader combines the
 -- section key by key across _quarto.yml, profiles, _metadata.yml and the
 -- page (F-79), and stops the render for credential-like keys (A1). Every
@@ -562,7 +581,7 @@ local function setPyodideOptionsFromSettings(meta)
   if base or variant then setIndexURL() end
   homeDir = text("home-dir") or homeDir
   showStartUpMessage = tostring(onOff("show-startup-message", true))
-  preloadPackages = tostring(onOff("preload-packages", true))
+  preloadPackages = preloadSetting()
   stopAfter = ctm.runtime.stopAfter("pyodide")
   examOutput = tostring(S.choice("pyodide", "output-mode", {"rich", "exam"}, {default = "rich"}) == "exam")
   -- Feedback is on unless pyodide: feedback: false, and only in builds with
@@ -592,7 +611,11 @@ local function setPyodideOptionsFromSettings(meta)
   for _, name in ipairs((S.list("pyodide", "packages"))) do
     table.insert(packages, "'" .. name .. "'")
   end
-  if #packages > 0 then installPythonPackagesList = table.concat(packages, ", ") end
+  if #packages > 0 then
+    installPythonPackagesList = table.concat(packages, ", ")
+    -- With auto, the page's package list (ctm.python) names them too.
+    if preloadPackages == '"auto"' then ctm.python.add({packages = (S.list("pyodide", "packages")), origin = "pyodide-interaktiv: packages", group = "pyodide-interaktiv"}) end
+  end
   return meta
 end
 
@@ -1637,6 +1660,15 @@ local function finalizePendingCell(entry)
     code = entry.code,
     options = entry.options
   })
+  -- preload-packages: auto: the cell's imports go into the page's list of
+  -- Pyodide packages (ctm.python), which the page worker loads while the page
+  -- starts. Every kind of cell: interactive, startup, hidden. The Run buttons
+  -- wait for these (the group), not for the packages of other components.
+  -- true and false keep their meaning: true loads its fixed set, false nothing,
+  -- and neither reads the list.
+  if preloadPackages == '"auto"' then
+    ctm.python.add({source = entry.code, origin = "pyodide-interaktiv:" .. id, group = "pyodide-interaktiv"})
+  end
   return pandoc.RawInline("html", qPyodideJSCellInsertionCode(qPyodideCounter))
 end
 

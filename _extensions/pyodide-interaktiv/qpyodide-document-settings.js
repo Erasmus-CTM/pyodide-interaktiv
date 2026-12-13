@@ -13,9 +13,16 @@ globalThis.qpyodideInstallPythonPackagesList = [{{INSTALLPYTHONPACKAGESLIST}}];
 // Check to see if we have an empty array, if we do set to skip the installation.
 globalThis.qpyodideSetupPythonPackages = !(qpyodideInstallPythonPackagesList.indexOf("") !== -1);
 
-// Automatically preload the HTTP shim and plotting packages? Defaults to true.
+// Which packages does the second start-up stage load? "auto" (the default):
+// pyodide_http and micropip, and the Pyodide packages the page's code imports
+// (the page's list, ctm.python, which the page worker reads); true: pyodide_http,
+// micropip and matplotlib, as before "auto" existed; false: none.
 // Explicit pyodide: packages entries still install when this is false.
 globalThis.qpyodidePreloadPackages = {{PRELOADPACKAGES}};
+// The page's list (the other components' packages too) is read the same way whichever
+// component asks for the worker first: this extension's own packages are stage 2, which its
+// Run waits for, the rest load after that; true and false leave the list out.
+globalThis.__ctmPagePackages = globalThis.qpyodidePreloadPackages === "auto" ? "pyodide-interaktiv" : false;
 globalThis.qpyodideExamOutput = {{EXAMOUTPUT}};
 globalThis.qpyodideStopAfter = {{STOPAFTER}};
 

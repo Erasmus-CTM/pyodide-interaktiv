@@ -11,7 +11,10 @@ permissions:
 
 env:
   # Source-reviewed combined store/assets input; final integration gates remain separate.
-  ASSETS_LIB_REF: 1bc21d3ad381b98a28c3aee3c65275b1dbd9fc69
+  # Now the ctm-libs commit with the page's package list (API level 4, ctm-libs PR 73), which this
+  # extension needs; the same commit as .github/ctm-libs-source.json (the assets and store changes
+  # are in its history).
+  ASSETS_LIB_REF: eca2fa9825138be1730244748dae321eea8caa94
 
 jobs:
   guards:
