@@ -21,6 +21,8 @@ const PAGE = '<!doctype html><html><head><meta charset="utf-8"><title>host</titl
 const requests = [];
 const server = http.createServer((request, response) => {
   requests.push(request.url);
+  // A server that sends the start of a page and never finishes it (the load of a navigation never ends).
+  if (request.url === '/hang') { response.writeHead(200, {'content-type': 'text/html'}); response.write('<p>FOREIGN partial page</p>' + ' '.repeat(2048)); return; }
   if (request.url === '/renderer.js') { response.writeHead(200, {'content-type': 'text/javascript'}); response.end(RENDERER); return; }
   response.writeHead(200, {'content-type': 'text/html'}); response.end(PAGE);
 });
@@ -32,8 +34,8 @@ console.log('browser: ' + engine + ' ' + browser.version());
 const failures = [];
 const check = async (name, run) => { try { await run(); console.log('ok   ' + name); } catch (error) { failures.push(name); console.log('FAIL ' + name + '\n' + (error.stack || error)); } };
 
-async function open(examOutput = false) {
-  const context = await browser.newContext();
+async function open(examOutput = false, using = browser) {
+  const context = await using.newContext();
   const page = await context.newPage();
   page.on('pageerror', error => console.log('pageerror:', error.message));
   await page.goto(origin + '/');
@@ -215,11 +217,107 @@ await check('an empty href and a real click (not a script click) stay in the fra
     expectText: 'reload?', act: async (frame, page) => { const box = await (await page.$('#cells iframe')).boundingBox(); await page.mouse.click(box.x + 20, box.y + 10); await page.waitForTimeout(300); },
   }));
 
+// After document.open() the document has no <base> of ours any more (the frame's own script handles the links then).
+const REWRITTEN = links => '<p>x</p><script>addEventListener("load", function () { setTimeout(function () { document.open(); document.write(' +
+  JSON.stringify(links + '<div style="height:300px"></div><h2 id="s">section</h2><script>setTimeout(function () { var els = document.querySelectorAll("a"); for (var i = 0; i < els.length; i++) els[i].click(); }, 1200);</script>').replace(/<\//g, '<\\/') + '); document.close(); }, 100); });</script>';
+
+await check('in a document that was rewritten (no <base> any more), links to #part, "#" and "" still stay in the frame', () =>
+  staysAndShows(REWRITTEN('<a href="#s">one</a><a href="#" onclick="document.body.append(\'clicked\')">two</a><a href="">three</a>'), {expectText: 'clicked'}));
+
+await check('in a document that was rewritten, a link to another page still takes the frame out', async () => {
+  const {context, page} = await open();
+  await page.evaluate(h => render(h), REWRITTEN('<a href="about:blank">away</a>'));
+  await page.waitForFunction(() => document.querySelectorAll('#cells iframe').length === 0, null, {timeout: 20000});
+  assert.match(await page.evaluate(() => document.getElementById('cells').textContent), /stopped responding or left its frame/);
+  await context.close();
+});
+
 await check('a frame that is busy for a while after the load (4 s of work) is not removed', () =>
   staysAndShows('<p>plot</p><script>addEventListener("load", function () { setTimeout(function () { var t = Date.now(); while (Date.now() - t < 4000) {} }, 0); });</script>', {expectText: 'plot'}));
 
-await check('a frame that is busy for 9 s of the ten before it would be removed is still not removed', () =>
+await check('a frame that is busy for 7 s after the load is not removed', () =>
   staysAndShows('<p>plot</p><script>addEventListener("load", function () { setTimeout(function () { var t = Date.now(); while (Date.now() - t < 7000) {} }, 0); });</script>', {expectText: 'plot'}));
+
+const expectStaysInDocument = async (page, label) => {
+  const handle = (await page.$$('#cells iframe'))[0];
+  const inner = await handle.contentFrame();
+  const href = await inner.evaluate(() => location.href);
+  assert.match(href, /^about:srcdoc/, label + ': its document is its own: ' + href);
+  assert.equal(await inner.evaluate(() => !!document.getElementById('host-marker')), false, label + ': the page is not in the frame');
+  assert.deepEqual(requests.filter(url => url !== '/' && url !== '/renderer.js'), [], label + ': no request reached the server: ' + JSON.stringify(requests));
+};
+
+await check('a link in an svg (xlink:href="#s") stays in the document', async () => {
+  const {context, page} = await open();
+  await page.evaluate(() => render('<svg width="200" height="40" xmlns:xlink="http://www.w3.org/1999/xlink"><a id="a" xlink:href="#s"><text x="5" y="20">go</text></a></svg><div style="height:400px"></div><h2 id="s">section</h2>'));
+  await frameOf(page);
+  requests.length = 0;
+  const box = await (await page.$('#cells iframe')).boundingBox();
+  await page.mouse.click(box.x + 10, box.y + 18);
+  await page.waitForTimeout(1500);
+  await expectStaysInDocument(page, 'svg');
+  assert.equal(await frameCount(page), 1);
+  await context.close();
+});
+
+await check('a link inside a shadow root (href="#s") stays in the document', async () => {
+  const {context, page} = await open();
+  await page.evaluate(() => render('<div id="h"></div><div style="height:400px"></div><h2 id="s">section</h2><script>var r = document.getElementById("h").attachShadow({mode: "open"}); r.innerHTML = "<a href=\\"#s\\" style=\\"display:block;height:30px\\">go</a>";</script>'));
+  await frameOf(page);
+  requests.length = 0;
+  const box = await (await page.$('#cells iframe')).boundingBox();
+  await page.mouse.click(box.x + 10, box.y + 10);
+  await page.waitForTimeout(1500);
+  await expectStaysInDocument(page, 'shadow');
+  await context.close();
+});
+
+await check('a link to #part works as in a page: :target applies and hashchange fires', async () => {
+  const {context, page} = await open();
+  await page.evaluate(() => render('<style>.p{display:none}.p:target{display:block}</style><a id="a" href="#t2">tab 2</a><div class="p" id="t2">SECOND</div><script>window.changes = 0; addEventListener("hashchange", function () { changes++; });</script>'));
+  const {frame} = await frameOf(page);
+  requests.length = 0;
+  await frame.click('#a');
+  await page.waitForTimeout(800);
+  const seen = await frame.evaluate(() => ({display: getComputedStyle(document.getElementById('t2')).display, hash: location.hash, changes: window.changes}));
+  assert.deepEqual(seen, {display: 'block', hash: '#t2', changes: 1});
+  await expectStaysInDocument(page, 'target');
+  await context.close();
+});
+
+await check('a relative link does not load the site of the page into the frame, and the frame that followed it is removed', async () => {
+  const {context, page} = await open();
+  await page.evaluate(() => render('<a id="a" href="page2.html" style="display:block;width:200px;height:40px">next</a>'));
+  await frameOf(page);
+  requests.length = 0;
+  const box = await (await page.$('#cells iframe')).boundingBox();
+  await page.mouse.click(box.x + 20, box.y + 10);
+  await page.waitForTimeout(1500);
+  // It resolves to nothing the frame may load (the base is about:srcdoc): no request reaches the server, and the host page is not in the frame.
+  assert.deepEqual(requests.filter(url => url !== '/' && url !== '/renderer.js'), [], 'no request: ' + JSON.stringify(requests));
+  const inner = await (await page.$('#cells iframe')).contentFrame();
+  assert.equal(await inner.evaluate(() => !!document.getElementById('host-marker')), false);
+  // The frame has left its document (a link to another page), as for any other link out of it: removed.
+  await page.waitForFunction(() => document.querySelectorAll('#cells iframe').length === 0, null, {timeout: 20000});
+  assert.deepEqual(requests.filter(url => url !== '/' && url !== '/renderer.js'), []);
+  await context.close();
+});
+
+await check('the frame document has its own base: the policy allows nothing but about: for it', async () => {
+  const {context, page} = await open();
+  await page.evaluate(() => render('<base href="https://elsewhere.invalid/"><a id="a" href="#x">x</a><script>window.baseNow = document.baseURI;</script>'));
+  const {frame} = await frameOf(page);
+  assert.match(await frame.evaluate(() => window.baseNow), /^about:srcdoc/, 'a base of the cell is refused');
+  await context.close();
+});
+
+await check('a frame that navigates to a response that never finishes is removed', async () => {
+  const {context, page} = await open();
+  await page.evaluate(h => render(h), '<script>addEventListener("load", function () { setTimeout(function () { location.href = "' + origin + '/hang"; }, 300); });</script>');
+  await page.waitForFunction(() => document.querySelectorAll('#cells iframe').length === 0, null, {timeout: 25000});
+  assert.match(await page.evaluate(() => document.getElementById('cells').textContent), /stopped responding or left its frame/);
+  await context.close();
+});
 
 await check('a frame cannot keep itself alive by answering a ping that was never sent, and then navigating away', async () => {
   const {context, page} = await open();
@@ -228,7 +326,7 @@ await check('a frame cannot keep itself alive by answering a ping that was never
     'parent.postMessage({protocol: "qpyodide-html-output", version: 1, type: "size", height: 777, token: T, id: 1e9}, "*");' +
     'setTimeout(function () { location.href = "about:blank#gone"; }, 300);</script>'));
   await page.waitForFunction(() => document.querySelectorAll('#cells iframe').length === 0, null, {timeout: 20000});
-  assert.match(await page.evaluate(() => document.getElementById('cells').textContent), /tried to leave its frame/);
+  assert.match(await page.evaluate(() => document.getElementById('cells').textContent), /stopped responding or left its frame/);
   await context.close();
 });
 
@@ -243,7 +341,7 @@ for (const [name, html] of [
     const {context, page} = await open();
     await page.evaluate(h => render(h), html);
     await page.waitForFunction(() => document.querySelectorAll('#cells iframe').length === 0, null, {timeout: 12000});
-    assert.match(await page.evaluate(() => document.getElementById('cells').textContent), /tried to leave its frame/);
+    assert.match(await page.evaluate(() => document.getElementById('cells').textContent), /stopped responding or left its frame/);
     assert.equal(await page.evaluate(() => location.href), origin + '/');
     await context.close();
   });
@@ -324,7 +422,31 @@ await check('exam output mode: no frame, the HTML is literal text', async () => 
   await context.close();
 });
 
+// A frame in a process of its own (Chromium's site isolation for sandboxed frames, which the browsers are moving to):
+// a frame that is busy no longer blocks the page, so the pings are sent while it is. Up to ten seconds of work is
+// answered afterwards; a frame that does not answer for ten seconds is taken out, which is the documented limit.
+if (engine === 'chromium') {
+  const isolated = await playwright.chromium.launch({...(process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {}), args: ['--enable-features=IsolateSandboxedIframes', '--site-per-process']});
+  await check('in a process of its own, a frame busy for 7 s is not removed', async () => {
+    const {context, page} = await open(false, isolated);
+    await page.evaluate(h => render(h), '<p>plot</p><script>addEventListener("load", function () { setTimeout(function () { var t = Date.now(); while (Date.now() - t < 7000) {} }, 0); });</script>');
+    await frameOf(page);
+    await page.waitForTimeout(STAYS_MS);
+    assert.equal(await frameCount(page), 1);
+    await context.close();
+  });
+  await check('in a process of its own, a frame that does not answer for ten pings is removed, and the cell says it stopped responding', async () => {
+    const {context, page} = await open(false, isolated);
+    await page.evaluate(h => render(h), '<p>plot</p><script>addEventListener("load", function () { setTimeout(function () { var t = Date.now(); while (Date.now() - t < 16000) {} }, 0); });</script>');
+    await page.waitForFunction(() => document.querySelectorAll('#cells iframe').length === 0, null, {timeout: 25000});
+    assert.match(await page.evaluate(() => document.getElementById('cells').textContent), /stopped responding or left its frame/);
+    await context.close();
+  });
+  await isolated.close();
+}
+
 await browser.close();
+server.closeAllConnections();
 server.close();
 if (failures.length) { console.log(failures.length + ' failed'); process.exit(1); }
 console.log('HTML output browser test passed.');

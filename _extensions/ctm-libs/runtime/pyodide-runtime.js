@@ -240,7 +240,8 @@
   // sys.modules. A run of learner code, `snapshot(True)`, also puts back, each
   // item on its own: the attributes of CTM's own modules (_ctm_*, ctm_checkers*)
   // and of math and cmath, sys.argv, sys.tracebacklimit,
-  // sys.set_int_max_str_digits, os.environ, the state of random, the warning
+  // sys.set_int_max_str_digits, os.environ, the state of the page's random stream (the run starts from a
+  // fresh seed from the system, so consecutive runs differ and a seed of the run does not leak), the warning
   // filters, the gc flag, thresholds and debug flags, the trace and profile
   // functions, the handlers of SIGINT and of the other common signals, what the
   // run registered with atexit.register, the working folder and its files
@@ -251,7 +252,7 @@
   // one that was on sys.path; or made by hand; imported packages and compiled
   // extensions' helpers stay), and, only when the library is already imported
   // (nothing is imported for this), numpy's error state, print options and
-  // legacy random generator (seeded from the system again), pandas' options, matplotlib's figures and rcParams,
+  // legacy random generator (the same), pandas' options, matplotlib's figures and rcParams,
   // sympy's printing settings, the decimal context and the root logger (a
   // library first imported during the run is put back to its defaults). The
   // names of items that failed (a snapshot or a restore) are in the module's
@@ -386,15 +387,25 @@
     '        _sys.set_int_max_str_digits(saved)',
     '',
     'def _take_random(state):',
-    '    return "random" in _sys.modules',
+    "    # The state of the page's own stream is kept, and the run starts from a fresh seed from the system:",
+    '    # putting the same state back at the start of every run would make the learner\'s "random" numbers',
+    '    # repeat from run to run, and not putting anything back would let a seed(1) of the run (or its',
+    "    # draws) reach the page's stream (a page cell that did random.seed(42) goes on with that sequence).",
+    '    random = _sys.modules.get("random")',
+    '    if random is None or not hasattr(random, "getstate"):',
+    '        return None',
+    '    saved = random.getstate()',
+    '    random.seed()',
+    '    return saved',
     '',
     'def _put_random(saved, state):',
-    "    # Not setstate(before): that would start every run from the same state, and the learner's",
-    '    # "random" numbers would repeat from run to run. Seeded from the system again: a seed(1) of the run',
-    '    # does not reach the next one, and consecutive runs differ, as they do on an ordinary page.',
     '    random = _sys.modules.get("random")',
-    '    if random is not None:',
-    '        random.seed()',
+    '    if random is None:',
+    '        return',
+    '    if saved is not None:',
+    '        random.setstate(saved)',
+    '    else:',
+    '        random.seed()   # first imported during the run: the run may have seeded it',
     '',
     'def _take_warnings(state):',
     '    warnings = _sys.modules.get("warnings")',
@@ -419,19 +430,25 @@
     "    # Errors and print options are context variables in numpy 2 (set in a run's own context under",
     "    # runPythonAsync, so they cannot reach the page there); numpy 1, and code that runs in the page's",
     '    # own context (runPython, the CPython tests), keep them global, so they are put back all the same.',
-    '    return (numpy.geterr(), numpy.get_printoptions())',
+    '    generator = _sys.modules.get("numpy.random")',
+    '    saved = generator.get_state(legacy=False) if generator is not None else None',
+    '    if generator is not None:',
+    '        generator.seed()   # the run starts from a fresh seed, see _take_random',
+    '    return (numpy.geterr(), numpy.get_printoptions(), saved)',
     '',
     'def _put_numpy(saved, state):',
     '    numpy = _sys.modules.get("numpy")',
     '    if numpy is None:',
     '        return',
-    '    errors, options = saved if saved is not None else (_NUMPY_ERRORS, {k: v for k, v in _NUMPY_PRINT.items() if k in numpy.get_printoptions()})',
+    '    errors, options, generator = saved if saved is not None else (_NUMPY_ERRORS, {k: v for k, v in _NUMPY_PRINT.items() if k in numpy.get_printoptions()}, None)',
     '    if numpy.geterr() != errors:',
     '        numpy.seterr(**errors)',
     '    if numpy.get_printoptions() != options:',
     '        numpy.set_printoptions(**options)',
-    '    if "numpy.random" in _sys.modules:',
-    '        numpy.random.seed()   # the legacy global generator (np.random.seed, rand ...): see _put_random',
+    '    if generator is not None:',
+    '        numpy.random.set_state(generator)   # the legacy global generator (np.random.seed, rand ...): see _take_random',
+    '    elif "numpy.random" in _sys.modules:',
+    '        numpy.random.seed()   # first imported during the run (or not taken): seeded from the system',
     '',
     'def _take_pandas(state):',
     '    config = _sys.modules.get("pandas._config.config")',

@@ -275,7 +275,7 @@ const QPYODIDE_HTML_PINGS = 10;
 const QPYODIDE_HTML_NOTE = "External resources are not loaded; include libraries inline.";
 const QPYODIDE_HTML_POLICY = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; " +
   "img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; " +
-  "base-uri 'none'; frame-src 'none'; object-src 'none'";
+  "base-uri about:; frame-src 'none'; object-src 'none'";
 // The icons of matplotlib's animation player (`fa fa-*` classes of Font
 // Awesome 4, which its HTML loads from a CDN, and the policy refuses): the
 // 8 it uses, as 16x16 outlines, drawn as the `::before` of the element.
@@ -291,11 +291,16 @@ const QPYODIDE_HTML_ICONS = {
 };
 // Runs first in the frame (before the cell's HTML, which cannot remove it by
 // leaving a tag open): answers a ping with "ready", sends the document's
-// height whenever it changes, notes a refused external load, and keeps an
-// in-document link (href="#", "#part") from loading the page into the frame
-// (the base of a srcdoc is the page's address). document.open() erases the
-// document's and the window's listeners, so they are added again twice a
-// second (adding the same function again changes nothing).
+// height whenever it changes, notes a refused external load, and says
+// "leaving" when its document is unloaded (a navigation to a response that
+// never finishes has no load event: the page starts pinging at that message).
+// A document that lost the <base> of the frame document (document.open() makes a
+// new head) gets its in-document links (href="#", "#part") handled here, so
+// that they do not load the page into the frame (the base of a srcdoc is the
+// page's address; an empty href, which would reload the frame, is always
+// stopped). document.open() also erases the document's and the
+// window's listeners, so they are added again twice a second (adding the same
+// function again changes nothing).
 function qpyodideHtmlReporter(token) {
   return "(function(){var N='" + token + "',ID=0,last=-1,timer=0,noted=0,ro=null;" +
     "function post(m){m.protocol='" + QPYODIDE_HTML_PROTOCOL + "';m.version=" + QPYODIDE_HTML_VERSION + ";m.token=N;m.id=ID;parent.postMessage(m,'*');}" +
@@ -305,6 +310,7 @@ function qpyodideHtmlReporter(token) {
     "function onmessage(e){var d=e.data;if(e.source===parent&&d&&d.protocol==='" + QPYODIDE_HTML_PROTOCOL + "'&&d.version===" +
     QPYODIDE_HTML_VERSION + "&&d.type==='ping'&&typeof d.id==='number'){ID=d.id;last=-1;post({type:'ready'});later();}}" +
     "function onclick(e){var a=e.target&&e.target.closest&&e.target.closest('a[href],area[href]'),h=a&&a.getAttribute('href');" +
+    "if(h==='')e.preventDefault();if(/^about:srcdoc/.test(document.baseURI))return;" +
     "if(typeof h!=='string'||(h!==''&&h.charAt(0)!=='#'))return;e.preventDefault();var id=h.slice(1),t;try{id=decodeURIComponent(id);}catch(x){}" +
     "t=id&&(document.getElementById(id)||document.getElementsByName(id)[0]);if(t&&t.scrollIntoView)t.scrollIntoView();else scrollTo(0,0);}" +
     // The player of matplotlib asks for the Font Awesome stylesheet, which is replaced by the icons above: no note for that.
@@ -312,7 +318,8 @@ function qpyodideHtmlReporter(token) {
     "(function show(){if(!document.body){addEventListener('DOMContentLoaded',show);return;}" +
     "var n=document.createElement('div');n.className='qpyodide-csp-note';n.textContent=" + JSON.stringify(QPYODIDE_HTML_NOTE) + ";" +
     "document.body.insertBefore(n,document.body.firstChild);later();})();}" +
-    "function arm(){addEventListener('message',onmessage);addEventListener('click',onclick,true);addEventListener('load',later);" +
+    "function onhide(){post({type:'leaving'});}" +
+    "function arm(){addEventListener('message',onmessage);addEventListener('pagehide',onhide);addEventListener('click',onclick,true);addEventListener('load',later);" +
     "document.addEventListener('securitypolicyviolation',onviolation);if(ro)ro.observe(document.documentElement);}" +
     "if(typeof ResizeObserver==='function')ro=new ResizeObserver(later);" +
     "arm();setInterval(arm,500);later();})();";
@@ -335,6 +342,10 @@ function qpyodideHtmlFrameDocument(html, color, token) {
   const text = /^rgba?\([0-9., %\/]+\)$/.test(color || "") ? "color:" + color + ";" : "";
   return '<!doctype html><html><head><meta charset="utf-8">' +
     '<meta http-equiv="Content-Security-Policy" content="' + QPYODIDE_HTML_POLICY + '">' +
+    // The base of a srcdoc is the page's address: a link to "#part" would load the page into the frame. With
+    // this base (about: is all the policy allows) it stays in the document, :target and hashchange work, and a
+    // relative link resolves to nothing. It comes after the policy, which must already apply to it.
+    '<base href="about:srcdoc">' +
     "<style>html{" + text + "font:14px/1.4 system-ui,sans-serif;overflow:auto}html,body{margin:0;padding:0}" +
     ".qpyodide-csp-note{font:12px/1.4 system-ui,sans-serif;padding:2px 6px;margin:0 0 4px;border:1px solid currentColor;opacity:.85}" +
     qpyodideHtmlIconCss(color) + "</style>" +
@@ -357,10 +368,27 @@ function qpyodideHtmlRemove(frame, why) {
   if (wrapper) {
     const note = document.createElement("p");
     note.className = "qpyodide-html-removed";
-    note.textContent = "The HTML output tried to leave its frame and was removed.";
+    note.textContent = "The HTML output stopped responding or left its frame, and was removed.";
     wrapper.appendChild(note);
   }
   console.warn("qpyodide: an HTML output " + why + " and was removed");
+}
+
+// Pings the frame with the id of a load (or of a "leaving"), again every second until it answers "ready" with
+// that id. Ten pings in a row without an answer: the document is not ours (the frame left it: a meta refresh,
+// a link, location set while it was parsed or later) or it does not answer any more, and the frame is
+// removed. A frame that is busy answers when it is free again; one that rewrote its own document
+// (document.open) adds its listeners again.
+function qpyodideHtmlPing(frame, state, id) {
+  let sent = 0;
+  const ping = () => {
+    if (!frame.isConnected || state.loads !== id || state.answered >= id) return;
+    if (sent >= QPYODIDE_HTML_PINGS) { qpyodideHtmlRemove(frame, "stopped answering or left its document"); return; }
+    sent++;
+    try { frame.contentWindow.postMessage({protocol: QPYODIDE_HTML_PROTOCOL, version: QPYODIDE_HTML_VERSION, type: "ping", id}, "*"); } catch (error) { /* the next ping tries again */ }
+    setTimeout(ping, QPYODIDE_HTML_PING_MS);
+  };
+  ping();
 }
 
 // The one page-wide listener. A message counts only when its source is the
@@ -371,14 +399,25 @@ function qpyodideHtmlMessage(event) {
   const data = event.data;
   if (event.origin !== "null" || !data || typeof data !== "object" || Array.isArray(data)) return;
   if (data.protocol !== QPYODIDE_HTML_PROTOCOL || data.version !== QPYODIDE_HTML_VERSION) return;
-  if (data.type !== "size" && data.type !== "ready") return;
+  if (data.type !== "size" && data.type !== "ready" && data.type !== "leaving") return;
   for (const [frame, state] of qpyodideHtmlFrames) {
     if (!frame.isConnected) { qpyodideHtmlFrames.delete(frame); continue; }
+    // "leaving" is sent by a document that is being unloaded, and its window is no longer the source the
+    // browser reports (null in Chromium): it is matched by the frame's token and the current id alone, and
+    // never from the page's own window or another frame's.
+    if (data.type === "leaving" && data.token === state.token && data.id === state.loads &&
+        (!event.source || event.source === frame.contentWindow)) {
+      // A navigation (to a response that may never finish, so that no load event follows) or a reload: ping
+      // the frame with a new id; the document that comes answers, one that is not ours does not.
+      qpyodideHtmlPing(frame, state, ++state.loads);
+      return;
+    }
     if (!event.source || event.source !== frame.contentWindow) continue;
     // The token and the id of the current load: a message of an earlier document of the frame, or one that
     // answers a ping that was never sent, is not counted.
     if (data.token !== state.token || data.id !== state.loads) return;
     if (data.type === "ready") { state.answered = data.id; return; }
+    if (data.type === "leaving") return;
     if (typeof data.height !== "number" || !Number.isFinite(data.height) || data.height < 0) return;
     frame.style.height = Math.min(Math.ceil(data.height), QPYODIDE_HTML_MAX_HEIGHT) + "px";
     return;
@@ -411,22 +450,7 @@ async function qpyodideRenderHtmlOutput(targetDiv, html) {
   // Its height follows its content up to the limit; beyond that the frame scrolls.
   frame.style.border = "0"; frame.style.display = "block"; frame.style.width = "100%"; frame.style.height = "150px";
   const state = {token: qpyodideHtmlToken(), loads: 0, answered: 0};
-  frame.addEventListener("load", () => {
-    // Every load is pinged, and pinged again every second until it answers "ready" with the id. Ten
-    // pings in a row without an answer: the document is not ours (the frame left it: a meta refresh, a
-    // link, location set while it was parsed or later), and the frame is removed. A frame that is busy
-    // answers when it is free again; one that rewrote its own document (document.open) adds its listeners again.
-    const id = ++state.loads;
-    let sent = 0;
-    const ping = () => {
-      if (!frame.isConnected || state.loads !== id || state.answered >= id) return;
-      if (sent >= QPYODIDE_HTML_PINGS) { qpyodideHtmlRemove(frame, "left its document"); return; }
-      sent++;
-      try { frame.contentWindow.postMessage({protocol: QPYODIDE_HTML_PROTOCOL, version: QPYODIDE_HTML_VERSION, type: "ping", id}, "*"); } catch (error) { /* the next ping tries again */ }
-      setTimeout(ping, QPYODIDE_HTML_PING_MS);
-    };
-    ping();
-  });
+  frame.addEventListener("load", () => qpyodideHtmlPing(frame, state, ++state.loads));
   qpyodideHtmlFrames.set(frame, state);
   frame.srcdoc = qpyodideHtmlFrameDocument(String(html), getComputedStyle(wrapper).color, state.token);
   wrapper.appendChild(frame);

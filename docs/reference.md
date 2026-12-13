@@ -402,7 +402,10 @@ second, and the document made by the page answers; a frame that leaves that docu
 meta refresh, a link, `location` set while the page was parsed or later) is not answered,
 is removed after ten pings (about 10 s), and the cell says so. A busy frame answers when it
 is free, a frame that rewrites its own document stays, and a link inside the document
-(`href="#"`, `#part`) is followed in the frame, never by loading the page into it. Output mode `exam` shows returned HTML as literal text
+(`href="#"`, `#part`, also in an svg or a shadow root) is followed in the frame, never by loading the page into it (the frame
+document has `<base href="about:srcdoc">`, so `:target` and `hashchange` work). A frame that navigates to a response that never
+finishes says so on `pagehide` and is removed when nothing answers; a frame that is busy for more than 10 s while it has a process of its
+own is removed too ("stopped responding or left its frame"). Output mode `exam` shows returned HTML as literal text
 and creates no frame.
 
 The test `tests/browser/html-output.mjs` runs in Chromium, Firefox and WebKit in CI

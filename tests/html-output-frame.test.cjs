@@ -52,10 +52,13 @@ test('the frame document carries a policy that allows no network and no navigati
   const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(doc);
   assert.ok(policy, 'a policy');
   assert.ok(doc.indexOf(policy[0]) < doc.indexOf('learner-marker'));
-  for (const rule of ["default-src 'none'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'", "frame-src 'none'", "object-src 'none'"]) {
+  for (const rule of ["default-src 'none'", "connect-src 'none'", "form-action 'none'", "base-uri about:", "frame-src 'none'", "object-src 'none'"]) {
     assert.ok(policy[1].includes(rule), rule);
   }
   assert.doesNotMatch(policy[1], /https?:|\*/);
+  // The base of the frame document: after the policy (which has to apply to it), before the script and the cell's HTML.
+  const base = doc.indexOf('<base href="about:srcdoc">');
+  assert.ok(base > doc.indexOf(policy[0]) && base < doc.indexOf('<script>') && base < doc.indexOf('learner-marker'), 'the base comes right after the policy');
   assert.ok(doc.indexOf('<script>') < doc.indexOf('learner-marker'), 'the size report comes first');
   assert.ok(doc.includes(PAYLOAD));
   dom.window.close();
@@ -156,7 +159,7 @@ test('a load that nothing answers removes the frame after ten pings, not on the 
   time.advance(1500);
   assert.equal(target.querySelectorAll('iframe').length, 0, 'removed');
   assert.equal(pings.length - before, 10, 'removed after the tenth, not pinged again');
-  assert.match(target.textContent, /tried to leave its frame/);
+  assert.match(target.textContent, /stopped responding or left its frame/);
   dom.window.close();
 });
 
@@ -192,6 +195,42 @@ test('only an answer to the current load counts: forged, stale, early and out-of
   dom.window.close();
 });
 
+test('a frame that says it is leaving is pinged with a new id, and removed when nothing answers (a navigation without a load event)', async () => {
+  const {dom, w, target, time, frame, pings, token, load, ready} = await watched();
+  const before = pings.length;
+  load();
+  const id = pings[before].id;
+  ready(id);
+  time.advance(5000);
+  const leaving = (extra = {}, source = frame.contentWindow) => message(w, {protocol: 'qpyodide-html-output', version: 1, type: 'leaving', token, id: id, ...extra}, source);
+  // Forged: wrong id, wrong token, not from the frame.
+  leaving({id: id + 5}); leaving({token: 'x'.repeat(32)}); leaving({}, w);
+  assert.equal(pings.length, before + 1, 'no new ping for a message that does not count');
+  leaving();
+  assert.equal(pings.length, before + 2, 'pinged at once');
+  assert.equal(pings[before + 1].id, id + 1, 'with a new id');
+  time.advance(9000);
+  assert.equal(target.querySelectorAll('iframe').length, 1, 'given ten seconds');
+  time.advance(2000);
+  assert.equal(target.querySelectorAll('iframe').length, 0, 'removed: nothing answered');
+  dom.window.close();
+});
+
+test('a frame that says it is leaving and whose next document answers stays', async () => {
+  const {dom, target, time, pings, token, load, ready, w, frame} = await watched();
+  const before = pings.length;
+  load();
+  ready(pings[before].id);
+  // The window of a document that is being unloaded is no longer reported as the source (null in Chromium).
+  message(w, {protocol: 'qpyodide-html-output', version: 1, type: 'leaving', token, id: pings[before].id}, undefined);
+  const next = pings[pings.length - 1].id;
+  time.advance(3000);
+  ready(next);
+  time.advance(60000);
+  assert.equal(target.querySelectorAll('iframe').length, 1);
+  dom.window.close();
+});
+
 test('a size needs the id of the current load as well', async () => {
   const {dom, w, target, frame, pings, token, load} = await watched();
   const before = pings.length;
@@ -215,6 +254,7 @@ test('the frame document answers pings, reports sizes with the token, notes refu
   const token = tokenOf(target.querySelector('iframe'));
   assert.ok(doc.includes("type==='ping'") && doc.includes("ID=d.id") && doc.includes("post({type:'ready'})") && doc.includes('m.id=ID'));
   assert.ok(doc.includes('m.token=N'));
+  assert.ok(doc.includes("addEventListener('pagehide',onhide)") && doc.includes("post({type:'leaving'})"), 'says so when its document is unloaded');
   assert.ok(doc.includes("securitypolicyviolation") && doc.includes('External resources are not loaded; include libraries inline.'));
   for (const name of ['play', 'pause', 'step-forward', 'step-backward', 'fast-forward', 'fast-backward', 'plus', 'minus']) {
     assert.ok(doc.includes('.fa-' + name + '::before{background-image:url("data:image/svg+xml,'), name);
