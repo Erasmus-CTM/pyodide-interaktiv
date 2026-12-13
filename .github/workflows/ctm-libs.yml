@@ -59,3 +59,28 @@ jobs:
         run: |
           text=$(grep -A30 'not ok' "$RUNNER_TEMP/test.log" | head -c 3500 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
           echo "::error title=Failing tests::$text"
+
+  # The sandboxed frame of HTML output, tried in a real browser: hostile scripts, the CSP, the size message, the icons of
+  # the animation player, a long table. In all three engines: Chromium, Firefox, and WebKit (Safe Exam Browser on macOS).
+  html-output-browser:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts playwright@1.55.1
+      - run: python3 -m pip install matplotlib
+      - name: Install ${{ matrix.browser }} with the mainline mirror fix
+        timeout-minutes: 10
+        run: |
+          sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
+          npx playwright install --with-deps ${{ matrix.browser }}
+      - name: HTML output frame (${{ matrix.browser }})
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: node tests/browser/html-output.mjs

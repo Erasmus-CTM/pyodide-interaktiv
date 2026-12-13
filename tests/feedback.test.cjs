@@ -59,6 +59,8 @@ test('matching run evidence includes stdout but never raw stderr, HTML or plot d
   assert.match(text,/visible/);assert.match(text,/run reported an error/);assert.doesNotMatch(text,/SECRET_TRACEBACK|HTML_SECRET/);
   u.editor.setValue('changed');u.editor.setValue('print(80)');assert.deepEqual(evidence(u),[]);w.close();
 });
+// Rich output is shown in a sandboxed frame: its text is in the frame's srcdoc, not in the page's text.
+const shown=u=>u.outputCodeDiv.textContent+[...u.outputCodeDiv.querySelectorAll('iframe')].map(f=>f.getAttribute('srcdoc')).join('');
 for(const action of ['edit','reset','restart']) test(action+' during a run cannot restore evidence',async()=>{
   const {w,unit,setExecute}=page();const u=unit();let finish;
   setExecute(()=>new Promise(resolve=>{finish=resolve;}));
@@ -68,12 +70,12 @@ for(const action of ['edit','reset','restart']) test(action+' during a run canno
   if(action==='restart')w.dispatchEvent(new w.Event('qpyodide-runtime-restart'));
   finish({entries:[{type:'stdout',message:'late'}],images:[],html:'<b>completed run</b>'});await pending;
   assert.deepEqual(evidence(u),[]); if(action==='reset')assert.equal(u.outputCodeDiv.textContent,'');
-  if(action==='edit')assert.match(u.outputCodeDiv.textContent,/completed run/);w.close();
+  if(action==='edit')assert.match(shown(u),/completed run/);w.close();
 });
 test('partial execution renders HTML but cannot claim evidence for the whole editor',async()=>{
   const {w,unit,setExecute}=page();const u=unit('a=1\nprint(a)');
   setExecute(async()=>({entries:[],images:[],html:'<b>selected output</b>'}));
-  await u.runCode('print(a)');assert.match(u.outputCodeDiv.textContent,/selected output/);assert.deepEqual(evidence(u),[]);w.close();
+  await u.runCode('print(a)');assert.match(shown(u),/selected output/);assert.deepEqual(evidence(u),[]);w.close();
 });
 test('hard restart preserves the visible Stop error while discarding feedback evidence',async()=>{
   const {w,unit,setExecute}=page();const u=unit();let reject;

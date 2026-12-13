@@ -30,12 +30,17 @@
   function button(text) { const el = node('button', text, 'ai-feedback-button'); el.type = 'button'; return el; }
   function store(kind) { try { return root[kind === 'local' ? 'localStorage' : 'sessionStorage']; } catch { return null; } }
   let memoryConfig = null;
+  // The API key lives in the browser tab (sessionStorage) unless the author or the
+  // learner chooses 'local' (author: `ai-feedback: storage: local`; learner: "Remember
+  // on this device"). A record that an earlier version saved in localStorage is still
+  // read first, so no saved key is lost; its `storage` shows 'local' in the settings,
+  // and saving the settings with another choice removes that copy (saveConfig).
   function loadConfig() {
     for (const kind of ['local', 'session']) {
       try { const saved = JSON.parse(store(kind)?.getItem(CONFIG_KEY) || 'null'); if (saved) return { generatorModel: root.__aiFeedbackConfig?.generatorModel || '', ...saved, storage: kind }; } catch {}
     }
     if (memoryConfig) return { ...memoryConfig };
-    return { mode: root.__aiFeedbackConfig?.mode || 'copy', storage: root.__aiFeedbackConfig?.storage || 'local', baseUrl: root.__aiFeedbackConfig?.baseUrl || '', model: root.__aiFeedbackConfig?.model || '', generatorModel: root.__aiFeedbackConfig?.generatorModel || '', apiKey: '' };
+    return { mode: root.__aiFeedbackConfig?.mode || 'copy', storage: root.__aiFeedbackConfig?.storage || 'session', baseUrl: root.__aiFeedbackConfig?.baseUrl || '', model: root.__aiFeedbackConfig?.model || '', generatorModel: root.__aiFeedbackConfig?.generatorModel || '', apiKey: '' };
   }
   function saveConfig(config) {
     memoryConfig = { ...config };
