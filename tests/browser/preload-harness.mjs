@@ -165,7 +165,29 @@ export function serve(root) {
 }
 
 // jsDelivr as far as the pages use it: /pyodide/v<version>/full/<file> and /npm/<package>@<version>/<file>
+// CTM_CDN_RATE (bytes per second, shared by all responses) and CTM_CDN_LATENCY (ms) slow it down, for measuring.
 export async function serveCdn() {
+  const rate = Number(process.env.CTM_CDN_RATE) || 0, latency = Number(process.env.CTM_CDN_LATENCY) || 0;
+  const active = new Set();
+  if (rate) setInterval(() => {
+    if (!active.size) return;
+    const share = Math.max(1, Math.floor(rate / 20 / active.size));
+    for (const job of [...active]) job.pump(share);
+  }, 50).unref();
+  // Sends `slice` as the response, at the rate.
+  const send = (res, status, headers, slice) => setTimeout(() => {
+    res.writeHead(status, headers);
+    if (!rate) { res.end(slice); return; }
+    let sent = 0;
+    const job = {pump(budget) {
+      if (res.destroyed) { active.delete(job); return; }
+      const n = Math.min(budget, slice.length - sent);
+      if (n > 0) res.write(slice.subarray(sent, sent + n));
+      sent += n;
+      if (sent >= slice.length) { active.delete(job); res.end(); }
+    }};
+    active.add(job);
+  }, latency);
   const folder = path.join(CACHE, 'cert');
   const key = path.join(folder, 'cdn.key'), crt = path.join(folder, 'cdn.crt');
   if (!fs.existsSync(crt)) {
@@ -188,12 +210,10 @@ export async function serveCdn() {
       const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
       if (range) {
         const start = Number(range[1]), end = range[2] ? Math.min(Number(range[2]), body.length - 1) : body.length - 1;
-        res.writeHead(206, {...headers, 'content-range': `bytes ${start}-${end}/${body.length}`, 'content-length': end - start + 1});
-        res.end(req.method === 'HEAD' ? undefined : body.subarray(start, end + 1));
+        send(res, 206, {...headers, 'content-range': `bytes ${start}-${end}/${body.length}`, 'content-length': end - start + 1}, req.method === 'HEAD' ? Buffer.alloc(0) : body.subarray(start, end + 1));
         return;
       }
-      res.writeHead(200, {...headers, 'content-length': body.length});
-      res.end(req.method === 'HEAD' ? undefined : body);
+      send(res, 200, {...headers, 'content-length': body.length}, req.method === 'HEAD' ? Buffer.alloc(0) : body);
     });
     server.listen(0, '127.0.0.1', () => resolve({server, port: server.address().port}));
   });
@@ -202,10 +222,10 @@ export async function serveCdn() {
 // cdn: what serveCdn returned; without it cdn.jsdelivr.net is not reachable (a local assets build).
 export async function launch(cdn = null) {
   return playwright.chromium.launch({...(process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {}),
-    // The pages and the CDN stand-in are on this machine: whatever proxy the machine has (the environment's
-    // HTTPS_PROXY, which Chromium would send cdn.jsdelivr.net to) is not wanted. This proxy goes nowhere and
-    // is bypassed for everything the tests serve.
-    proxy: {server: 'http://127.0.0.1:9', bypass: '127.0.0.1,localhost,cdn.jsdelivr.net'},
+    // CTM_TEST_NO_PROXY=1 (a machine whose environment sends everything through a proxy, which Chromium
+    // would also ask for cdn.jsdelivr.net, the stand-in's host): a proxy that goes nowhere, bypassed for
+    // everything the tests serve.
+    ...(process.env.CTM_TEST_NO_PROXY ? {proxy: {server: 'http://127.0.0.1:9', bypass: '127.0.0.1,localhost,cdn.jsdelivr.net'}} : {}),
     args: cdn ? [`--host-resolver-rules=MAP cdn.jsdelivr.net 127.0.0.1:${cdn.port}`] : []});
 }
 
