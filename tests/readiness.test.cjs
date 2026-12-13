@@ -27,11 +27,20 @@ const CELLS = [
 
 // A page as qpyodide.lua writes it: the settings, ctm-libs' catalogue and
 // worker, then this extension's modules in their order.
-function page({cells = CELLS, isolated = false, preloadPackages = true, packages = [''], coiOutcome = 'unavailable', initialUI = Promise.resolve(), stopAfter = 20} = {}) {
+function page({cells = CELLS, isolated = false, preloadPackages = true, pageList = null, packages = [''], coiOutcome = 'unavailable', initialUI = Promise.resolve(), stopAfter = 20} = {}) {
   const dom = new JSDOM('<header id="title-block-header"></header><main>'
     + cells.map(cell => `<div id="qpyodide-insertion-location-${cell.id}"></div>`).join('') + '</main>',
   {url: 'https://course.invalid/page.html', runScripts: 'outside-only'});
   const w = dom.window;
+  // The scripts run once the page is parsed (the worker then needs no wait for the page's package list).
+  Object.defineProperty(w.document, 'readyState', {get: () => 'complete'});
+  // The page's list of Pyodide packages (ctm.python, written at render time).
+  if (pageList) {
+    const list = w.document.createElement('script');
+    list.type = 'application/json'; list.id = 'ctm-python-preload';
+    list.textContent = JSON.stringify({v: 1, release: '0.28.3', packages: pageList});
+    w.document.body.appendChild(list);
+  }
   const workers = [];
   class FakeWorker {
     constructor(url, options) { this.options = options; this.posted = []; this.terminated = false; workers.push(this); }
@@ -451,4 +460,34 @@ test('repeated initial failures remain explicitly retryable with one status owne
   assert.equal(p.workers.length,n+1);const retry=[...p.w.document.querySelectorAll('.ctm-python-status button')].find(b=>b.textContent==='Retry');assert.ok(retry&&!retry.hidden);retry.click();
  }
  await p.stage1(2);p.workers[2].reply({type:'setup',ok:true});await tick();await tick();assert.equal(p.w.qpyodideCellsReady,true);assert.equal(p.w.document.querySelectorAll('.ctm-python-status').length,1);p.w.close();
+});
+
+test('preload-packages: auto starts stage 2 with pyodide_http and micropip and the page\'s list; true keeps its three; false loads nothing, not even the list', () => {
+  const background = options => {
+    const p = page({cells: [CELLS[0]], pageList: ['numpy', 'scipy'], ...options});
+    const init = p.workers[0].posted.find(m => m.type === 'init');
+    p.w.close();
+    return JSON.parse(JSON.stringify(init.config.background));
+  };
+  const run = 'import pyodide_http\npyodide_http.patch_all()';
+  assert.deepEqual(background({preloadPackages: 'auto'}), {packages: ['pyodide_http', 'micropip'], run, optional: ['numpy', 'scipy']});
+  assert.deepEqual(background({preloadPackages: true}), {packages: ['pyodide_http', 'micropip', 'matplotlib'], run, optional: ['numpy', 'scipy']});
+  assert.deepEqual(background({preloadPackages: false}), {}, 'a plain Python IDE');
+  assert.deepEqual(background({preloadPackages: undefined}), {packages: ['pyodide_http', 'micropip', 'matplotlib'], run, optional: ['numpy', 'scipy']}, 'settings of an older render mean true');
+  const none = page({cells: [CELLS[0]], preloadPackages: 'auto'});
+  assert.deepEqual(JSON.parse(JSON.stringify(none.workers[0].posted.find(m => m.type === 'init').config.background)), {packages: ['pyodide_http', 'micropip'], run}, 'no page list, nothing optional');
+  none.w.close();
+});
+
+test('only auto passes the note for a package that had to be loaded late (the safety net) to the worker', async () => {
+  for (const [mode, expected] of [['auto', 'late'], [true, null], [false, null]]) {
+    const p = page({cells: [CELLS[0]], preloadPackages: mode});
+    const [worker] = p.workers;
+    await p.stage1(0); worker.reply({type: 'setup', ok: true}); await tick();
+    p.runButtons()[0].click(); await tick(); await tick();
+    const run = worker.posted.find(m => m.type === 'runCell');
+    assert.ok(run, 'the cell ran for ' + mode);
+    assert.equal(run.lateNote, expected === 'late' ? p.w.QP_L.lateLoaded : null, String(mode));
+    p.w.close();
+  }
 });

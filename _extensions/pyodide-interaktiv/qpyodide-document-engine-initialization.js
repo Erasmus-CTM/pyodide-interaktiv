@@ -6,11 +6,14 @@
 // The page stays fully responsive during execution.
 //
 // Start-up in two stages (D2): the interpreter first, then the extra packages
-// (pyodide_http, micropip, matplotlib) in the background, without getting in
-// the way of other components' checks. This extension's cells wait for both:
-// Run buttons, the "ready" status and the startup cells follow the second
-// stage, so the learner sees what she saw before. With preload-packages:
-// false the second stage has no automatic packages; readiness still follows it.
+// in the background, without getting in the way of other components' checks.
+// This extension's cells wait for both: Run buttons, the "ready" status and
+// the startup cells follow the second stage, so the learner sees what she saw
+// before. Which packages (pyodide: preload-packages): "auto", the default,
+// pyodide_http and micropip and, from the page's list (ctm.python, which the
+// page worker reads), the packages the page's code imports; true, pyodide_http,
+// micropip and matplotlib; false, none. Readiness follows the second stage in
+// every case.
 //
 // Global interfaces for other modules/extensions (set by CTMWorker):
 //   qpyodideReady    – Promise that resolves with the Pyodide proxy (the
@@ -103,6 +106,19 @@ async function qpyodideFollowWorker(started, afterRestart) {
   }
 }
 
+// The second stage's packages for preload-packages "auto" (the default), true
+// and false (see qpyodide-document-settings.js). A page whose settings predate
+// "auto" has true or false and keeps its meaning.
+function qpyodideBackground() {
+  const mode = globalThis.qpyodidePreloadPackages;
+  if (mode === false) return {};
+  return {
+    packages: mode === "auto" ? ["pyodide_http", "micropip"] : ["pyodide_http", "micropip", "matplotlib"],
+    // Shim requests/urllib3 (synchronous XHR is allowed in the worker)
+    run: "import pyodide_http\npyodide_http.patch_all()"
+  };
+}
+
 function qpyodideStartWorker() {
   const script = document.querySelector?.('script[src$="/qpyodide-document-engine-initialization.js"]');
   const pluginURLs = script ? [new URL('qpyodide-worker-module.js', script.src).href] : [];
@@ -113,17 +129,16 @@ function qpyodideStartWorker() {
   // the backend the plot setup would set.
   env: { ...qpyodideCustomizedPyodideOptions.env, MPLBACKEND: "AGG" },
   packages: qpyodideSetupPythonPackages ? qpyodideInstallPythonPackagesList : [],
-  background: globalThis.qpyodidePreloadPackages === false ? {} : {
-    packages: ["pyodide_http", "micropip", "matplotlib"],
-    // Shim requests/urllib3 (synchronous XHR is allowed in the worker)
-    run: "import pyodide_http\npyodide_http.patch_all()"
-  },
+  background: qpyodideBackground(),
+  // preload-packages: false is a plain Python IDE: not even the packages other
+  // components named for the page are loaded.
+  pagePackages: globalThis.qpyodidePreloadPackages !== false,
   pluginURLs,
   plugin: pluginURLs.length ? undefined : QPYODIDE_WORKER_PLUGIN,
   examOutput: globalThis.qpyodideExamOutput === true,
   stopAfter: globalThis.qpyodideStopAfter || 20,
   showStatus: globalThis.qpyodideShowStartupMessage !== false,
-  commands: { prepareCell: ["code"], runCell: ["code", "wantPickle", "examOutput"] },
+  commands: { prepareCell: ["code"], runCell: ["code", "wantPickle", "examOutput", "lateNote"] },
   // Translated status texts for the worker (it doesn't know QP_L)
   messages: {
     loading:       QP_L.workerLoading,

@@ -691,10 +691,13 @@ let setupRunning = null;
 async function setup() {
   const steps = config.background || {};
   const packages = steps.packages || [];
-  if (packages.length || steps.run) postStatus((config.messages || {}).initPackages || "Initialising Python packages ...");
-  if (packages.length) {
-    let lock = true;
+  const optional = steps.optional || [];
+  if (packages.length || optional.length || steps.run) postStatus((config.messages || {}).initPackages || "Initialising Python packages ...");
+  let lock = true;
+  if (packages.length || optional.length) {
     try { await readLock(); } catch (err) { lock = false; }
+  }
+  if (packages.length) {
     const wanted = closure(packages).filter(name => !isLoaded(name));
     // Without the lock file there is nothing to prefetch: the installs
     // download inside Pyodide's lock, one package at a time.
@@ -704,6 +707,22 @@ async function setup() {
     }
   }
   if (steps.run) await whenIdle(() => pyodide.runPythonAsync(steps.run));
+  // The page's packages (the imports of its code, found at render time) are
+  // best effort: only those this release's lock has, and a download that fails
+  // is no failure of stage 2; the package loads where it is imported, as it
+  // did before they were listed.
+  if (lock && optional.length) {
+    const known = optional.filter(name => lockPackages[canonical(name)]);
+    const extra = closure(known).filter(name => !isLoaded(name));
+    try {
+      await prefetch(extra);
+      for (const name of extra) {
+        if (!isLoaded(name)) await whenIdle(() => install(name));
+      }
+    } catch (err) {
+      console.warn("CTMWorker: stage 2 could not load the page's packages (they load when imported): " + String((err && err.message) || err));
+    }
+  }
 }
 function startSetup() {
   if (setupRunning) return setupRunning;

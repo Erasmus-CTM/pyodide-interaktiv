@@ -147,7 +147,9 @@ async function qpyodideExecutePython(code, wantPickle, handlers) {
       await pyodide.prepareCell(code);
       handlers?.onRunning?.();
       return pyodide.runCell(code, globalThis.qpyodideExamOutput ? false : wantPickle,
-        globalThis.qpyodideExamOutput === true);
+        globalThis.qpyodideExamOutput === true,
+        // preload-packages "auto": the note for a package that had to be loaded late (the worker's safety net)
+        globalThis.qpyodidePreloadPackages === "auto" ? QP_L.lateLoaded : null);
     }, handlers);
   result.text = result.entries.map((entry) => entry.message).join("\n");
   return result;

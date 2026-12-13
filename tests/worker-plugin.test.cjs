@@ -103,3 +103,72 @@ test('plain Python skips plot setup; a later import loads matplotlib before setu
   assert.equal(py.ran.filter(code => code === 'PY_SETUP').length, 1);
   assert.equal(imported.length, 3, 'every edited run still resolves its own imports');
 });
+
+// The safety net of preload-packages "auto": a ModuleNotFoundError for a module
+// of a Pyodide package loads the package, says so, and does not run the cell again.
+function missingModulePyodide({provides = {matplotlib: ['matplotlib', 'numpy']}} = {}) {
+  const py = fakePyodide(), imports = [];
+  py.runPythonAsync = async code => {
+    py.ran.push(code.startsWith('import matplotlib\n') ? 'PY_SETUP' : code);
+    if (code === 'raise') throw new Error('Traceback: ValueError');
+    const match = /^IMPORT (\S+)$/.exec(code);
+    if (match) {
+      const root = match[1].split('.')[0];
+      if (!Object.keys(py.loadedPackages).includes(root)) {
+        throw new Error("Traceback (most recent call last):\n  File \"<exec>\", line 1, in <module>\nModuleNotFoundError: No module named '" + match[1] + "'\n");
+      }
+    }
+    return undefined;
+  };
+  py.loadPackagesFromImports = async code => {
+    if (!/^import /.test(code)) return;   // the cell's own import resolution (runCell's first step); the safety net asks with "import <module>"
+    imports.push(code);
+    const root = /^import (\w+)$/.exec(code);
+    for (const name of (root && provides[root[1]]) || []) py.loadedPackages[name] = 'default channel';
+  };
+  py.imports = imports;
+  return py;
+}
+const NOTE = 'Note: the package for “{names}” was loaded just now. Run the cell again.';
+
+test('auto: a missing module of a Pyodide package is loaded, the note follows the traceback, the cell does not run again', async () => {
+  const py = missingModulePyodide(), p = plugin(py);
+  let result = await p.registered.commands.runCell({code: 'IMPORT matplotlib.pyplot', wantPickle: false, examOutput: false, lateNote: NOTE});
+  assert.deepEqual(result.entries.map(e => e.type), ['stderr', 'stderr']);
+  assert.match(result.entries[0].message, /ModuleNotFoundError: No module named 'matplotlib.pyplot'/);
+  assert.equal(result.entries[1].message, 'Note: the package for “matplotlib” was loaded just now. Run the cell again.');
+  assert.deepEqual(py.ran.filter(code => code.startsWith('IMPORT')), ['IMPORT matplotlib.pyplot'], 'run once, not again');
+  assert.ok(py.loadedPackages.matplotlib, 'the package is loaded');
+  // The next run applies the plot setup before the cell, as for any run once matplotlib is there.
+  result = await p.registered.commands.runCell({code: 'IMPORT matplotlib.pyplot', wantPickle: false, examOutput: false, lateNote: NOTE});
+  assert.deepEqual(py.ran.slice(-2), ['PY_SETUP', 'IMPORT matplotlib.pyplot']);
+  assert.deepEqual([...result.entries], []);
+  assert.deepEqual([...result.images], ['PNG'], 'figures are collected');
+});
+
+test('auto: no note for a module the lock does not provide, or when the cell fails for another reason', async () => {
+  const py = missingModulePyodide(), p = plugin(py);
+  let result = await p.registered.commands.runCell({code: 'IMPORT mymodule', lateNote: NOTE});
+  assert.deepEqual(result.entries.map(e => e.type), ['stderr'], 'a learner\'s own module: the traceback only');
+  assert.deepEqual(py.imports, ['import mymodule']);
+  result = await p.registered.commands.runCell({code: 'raise', lateNote: NOTE});
+  assert.deepEqual(result.entries.map(e => e.type), ['stderr']);
+  assert.deepEqual(py.imports, ['import mymodule'], 'nothing asked for another error');
+});
+
+test('true, false and a page without the note: no package is loaded after a failure, as before', async () => {
+  for (const lateNote of [undefined, null, '']) {
+    const py = missingModulePyodide(), p = plugin(py);
+    const result = await p.registered.commands.runCell({code: 'IMPORT matplotlib', lateNote});
+    assert.deepEqual(result.entries.map(e => e.type), ['stderr']);
+    assert.deepEqual(py.imports, [], 'loadPackagesFromImports is not called for the failure');
+    assert.ok(!py.loadedPackages.matplotlib);
+  }
+});
+
+test('auto: the module name in the note is a plain name (never markup), and a failed load adds nothing', async () => {
+  const py = missingModulePyodide(), p = plugin(py);
+  py.loadPackagesFromImports = async () => { throw new Error('network'); };
+  const result = await p.registered.commands.runCell({code: 'IMPORT matplotlib', lateNote: NOTE});
+  assert.deepEqual(result.entries.map(e => e.type), ['stderr']);
+});
