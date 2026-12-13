@@ -805,7 +805,15 @@ async function setup() {
     const wanted = closure(packages).filter(name => !isLoaded(name));
     // Without the lock file there is nothing to prefetch: the installs
     // download inside Pyodide's lock, one package at a time.
-    if (lock) await prefetch(wanted);
+    if (lock) {
+      await prefetch(wanted);
+      // The page's own packages are fetched with the required ones, before
+      // the first install: downloading and installing in turns, in two rounds,
+      // would be slower than one round of each. A file that cannot be fetched
+      // here is left to its install below.
+      const own = closure(optional.filter(name => lockPackages[canonical(name)])).filter(name => !isLoaded(name) && !wanted.includes(name));
+      if (own.length) await prefetch(own, true);
+    }
     for (const name of wanted) {
       if (!isLoaded(name)) await whenIdle(() => install(name));
     }
