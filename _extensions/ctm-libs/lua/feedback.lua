@@ -392,7 +392,7 @@ function M.prepare(doc)
     resources = {{name = "anthropic-sdk.js", path = "feedback/anthropic-sdk.js"}, {name = "anthropic-sdk.LICENSE", path = "feedback/anthropic-sdk.LICENSE"}}
   })
   -- storage is emitted only when set, so a consumer's own default (pyodide:
-  -- feedback-storage) applies otherwise; the browser falls back to local.
+  -- feedback-storage) applies otherwise; the browser falls back to session.
   local browserConfig = {mode = str(cfg.mode, "copy"), storage = cfg.storage and str(cfg.storage, nil) or nil,
     baseUrl = str(cfg["base-url"], ""), model = str(cfg.model, "")}
   if cfg["generator-model"] and cfg["generator-model"] ~= "" then browserConfig.generatorModel = cfg["generator-model"] end

@@ -184,6 +184,28 @@ registerPlugin(function (api) {
     }
   }
 
+  // The safety net of preload-packages "auto" (the default): the page's list of
+  // packages comes from reading its code at render time, which cannot see an
+  // import that the code builds at run time. When a cell fails with
+  // ModuleNotFoundError for a module of a Pyodide package, load that package
+  // (Pyodide's own lock: the local subset in the offline build, never micropip
+  // or PyPI) and tell the learner to run the cell again. The cell is not run
+  // again: it may have had effects. Returns the module's name when a package was
+  // loaded, else null (no such package, a name of the learner's own).
+  async function loadMissingModule(pyodide, message) {
+    const found = [...message.matchAll(/ModuleNotFoundError: No module named '([A-Za-z_][A-Za-z0-9_.]*)'/g)];
+    if (!found.length) return null;
+    const root = found[found.length - 1][1].split(".")[0];
+    const before = new Set(Object.keys(pyodide.loadedPackages || {}));
+    try {
+      await pyodide.loadPackagesFromImports("import " + root);
+    } catch (err) {
+      console.warn("qpyodide: could not load the package for " + root, err);
+      return null;
+    }
+    return Object.keys(pyodide.loadedPackages || {}).some(name => !before.has(name)) ? root : null;
+  }
+
   // Does a return value look like (whole) HTML?
   function looksLikeHtml(text) {
     const trimmed = text.trim();
@@ -195,10 +217,11 @@ registerPlugin(function (api) {
   // matplotlib figures as PNG (base64). With wantPickle, the PNG figures
   // additionally come along as pickle, so a second Pyodide instance on the
   // main thread can redraw them interactively.
-  async function runCell(code, wantPickle, examOutput) {
+  async function runCell(code, wantPickle, examOutput, lateNote) {
     api.capture.start();
     const pyodide = api.pyodide();
     let resultValue;
+    let loaded = null;   // the module of a package the safety net loaded
     try {
       await pyodide.loadPackagesFromImports(code);
       await ensurePlotSetup(pyodide);
@@ -214,7 +237,17 @@ registerPlugin(function (api) {
       // would silently show nothing at all in the terminal.
       const message = String(err);
       api.capture.push({ message: message, type: "stderr" });
-
+      // lateNote (the localised text with {names}) is set only for "auto". An
+      // empty one loads the package and says nothing: the page runs the cell
+      // again by itself (a cell without a Run button, which the learner
+      // cannot run again).
+      if (typeof lateNote === "string") {
+        const module = await loadMissingModule(pyodide, message);
+        if (module) {
+          loaded = module;
+          if (lateNote) api.capture.push({ message: lateNote.replace("{names}", () => module), type: "stderr" });
+        }
+      }
     }
 
     let html = null;
@@ -258,7 +291,8 @@ registerPlugin(function (api) {
       pickles: pickles,
       pickleErrors: pickleErrors,
       animations: animations,
-      animationErrors: animationErrors
+      animationErrors: animationErrors,
+      loaded: loaded
     };
   }
 
@@ -270,7 +304,7 @@ registerPlugin(function (api) {
         await pyodide.loadPackagesFromImports(msg.code);
         await ensurePlotSetup(pyodide);
       },
-      runCell: (msg) => runCell(msg.code, msg.wantPickle, msg.examOutput)
+      runCell: (msg) => runCell(msg.code, msg.wantPickle, msg.examOutput, msg.lateNote)
     }
   };
 });

@@ -59,3 +59,57 @@ jobs:
         run: |
           text=$(grep -A30 'not ok' "$RUNNER_TEMP/test.log" | head -c 3500 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
           echo "::error title=Failing tests::$text"
+
+  # The sandboxed frame of HTML output, tried in a real browser: hostile scripts, the CSP, the size message, the icons of
+  # the animation player, a long table. In all three engines: Chromium, Firefox, and WebKit (Safe Exam Browser on macOS).
+  html-output-browser:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts playwright@1.55.1
+      - run: python3 -m pip install matplotlib
+      - name: Install ${{ matrix.browser }} with the mainline mirror fix
+        timeout-minutes: 10
+        run: |
+          sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
+          npx playwright install --with-deps ${{ matrix.browser }}
+      - name: HTML output frame (${{ matrix.browser }})
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: node tests/browser/html-output.mjs
+
+  # Which Pyodide packages a page fetches, and when (preload-packages: auto, true, false; the safety net for an import
+  # the page's code does not show; a local-assets build): real pages in Chromium with real Pyodide. The files come
+  # from jsDelivr and npm once and are served from the runner, so the run needs no CDN afterwards.
+  preload-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/review-ctm-libs
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: '1.8.27'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts playwright@1.55.1
+      - name: Install chromium with the mainline mirror fix
+        timeout-minutes: 10
+        run: |
+          sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
+          npx playwright install --with-deps chromium
+      - name: Prepare Quarto's caches
+        run: |
+          printf -- '---\ntitle: ready\n---\n\nReady.\n' > "$RUNNER_TEMP/ready.qmd" && quarto render "$RUNNER_TEMP/ready.qmd" --to html
+      - name: Packages per page (chromium)
+        run: node tests/browser/preload.mjs

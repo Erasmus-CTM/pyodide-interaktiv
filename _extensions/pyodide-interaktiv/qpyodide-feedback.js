@@ -3,7 +3,7 @@
   'use strict';
   const options = root.qpyodideFeedbackOptions || {enabled: false, hints: true};
   // Legacy document storage is a default only; explicit shared settings win.
-  root.__aiFeedbackConfig = {storage: options.storage || 'local', ...root.__aiFeedbackConfig};
+  root.__aiFeedbackConfig = {storage: options.storage || 'session', ...root.__aiFeedbackConfig};
   const F = root.AIFeedback;
   // The interface language resolved at render time (ctm.locale), also the
   // feedback's language, as before.

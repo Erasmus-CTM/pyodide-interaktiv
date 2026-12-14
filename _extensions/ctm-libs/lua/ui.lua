@@ -366,7 +366,8 @@ return function(ctm)
   function M.exercise(spec) return ctm.store.exercise(spec) end
   function M.finalize(doc)
     doc = ctm.store.finalize(doc)
-    return ctm.layout.finalize(doc)
+    doc = ctm.layout.finalize(doc)
+    return ctm.python.finalize(doc)
   end
   function M.exercises() return ctm.store.exercises() end
 

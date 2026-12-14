@@ -280,6 +280,11 @@ async function init(cfg) {
           throw new Error("Package is outside the local Pyodide subset: " + name);
         }
       }
+      // The wheels of the local subset are fetched whole (a local server needs
+      // no byte ranges) and verified here, kept in the Cache Storage, so a second
+      // runtime on the page (the interactive plot canvas) need not download
+      // them again. What cannot be fetched this way loads below as before.
+      await prefetch(closure(names).filter(name => !isLoaded(name)), true);
       const errors = [];
       await pyodide.loadPackage(names, {
         checkIntegrity: true,
@@ -373,8 +378,11 @@ function until(ready) {
     check();
   });
 }
-function quiet() {
+// A prefetch waits while a command downloads (and for the quiet time after
+// it); a file that a command itself needs (file.forced) does not wait.
+function quietFor(file) {
   return until(() => {
+    if (file && file.forced) return true;
     if (downloads > 0) return false;
     const left = lastDownload + RESUME_AFTER - performance.now();
     return left <= 0 ? true : left;
@@ -426,7 +434,7 @@ async function readLock() {
 }
 function isLoaded(name) {
   const wanted = canonical(name);
-  return Object.keys(pyodide.loadedPackages || {}).some(loaded => canonical(loaded) === wanted);
+  return Object.keys((pyodide && pyodide.loadedPackages) || {}).some(loaded => canonical(loaded) === wanted);
 }
 // The packages and their dependencies, dependencies first.
 function closure(names) {
@@ -473,11 +481,37 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // by loadPackage as usual.
 const WHEEL_CACHE = "ctm-pyodide-wheels";
 const verified = new Map();   // URL -> Uint8Array, until installed
+// URL -> the file of a prefetch that is under way or whose bytes wait for
+// their install. A command that needs such a file (a Check or a Run that
+// imports a package that stage 2 is just fetching) takes part in that
+// download: it forces the file to be completed now and gets the bytes, so
+// nothing is downloaded twice.
+const plan = new Map();
 const networkFetch = globalThis.fetch;
+async function shared(file) {
+  file.forced = true;
+  changed();
+  try {
+    while (!file.done) await locked(file, () => step(file));
+  } catch (err) {
+    return null;
+  }
+  const bytes = verified.get(file.url);
+  if (!bytes) return null;
+  verified.delete(file.url);
+  plan.delete(file.url);
+  return new Response(bytes, { status: 200, headers: { "Content-Type": "application/octet-stream" } });
+}
 globalThis.fetch = function(input, init) {
   const url = typeof input === "string" ? input : (input && input.href) || (input && input.url) || String(input);
   const bytes = verified.get(url);
-  if (bytes) return Promise.resolve(new Response(bytes, { status: 200, headers: { "Content-Type": "application/octet-stream" } }));
+  if (bytes) {
+    verified.delete(url);
+    plan.delete(url);
+    return Promise.resolve(new Response(bytes, { status: 200, headers: { "Content-Type": "application/octet-stream" } }));
+  }
+  const file = plan.get(url);
+  if (file) return shared(file).then(response => response || networkFetch(input, init));
   return networkFetch(input, init);
 };
 // Verified bytes can be kept for the next page (secure contexts).
@@ -594,7 +628,7 @@ async function fetchRange(url, start, method = "GET") {
 // status line; the console gets the URL.
 async function fetchRangeWithRetries(file, start) {
   for (let attempt = 0; ; attempt++) {
-    await quiet();
+    await quietFor(file);
     try {
       const result = await fetchRange(file.url, start);
       if (!result.whole && result.total != null && file.total != null && result.total !== file.total) {
@@ -612,26 +646,39 @@ async function fetchRangeWithRetries(file, start) {
 // Every file of the named packages, from the URLs loadPackage will request,
 // one range at a time, smallest file first (sizes are learnt from the first
 // range of each); a wheel the Cache Storage has (verified) is not fetched.
-// Each complete file is verified and held for its install (above).
-async function prefetch(names) {
-  const files = names.map(name => lockPackages[name]).filter(entry => entry && entry.file_name)
-    .map(entry => ({ name: entry.name || entry.file_name, url: new URL(entry.file_name, config.indexURL).href, sha256: entry.sha256, next: 0, total: null, chunks: [] }));
-  const finish = async file => {
-    const bytes = joined(file.chunks, file.next);
-    file.chunks = [];
-    if (await holdVerified(file.url, bytes, file.sha256)) await keepWheel(file.url, bytes);
-  };
-  const open = [];
-  for (const file of files) {
+// Each complete file is verified and held for its install (above). A file is
+// one record in plan, advanced one request at a time under its own lock, so
+// that a command that needs it (shared, above) continues where the prefetch
+// is instead of starting a download of its own.
+function locked(file, task) {
+  const run = file.lock.then(task);
+  file.lock = run.catch(() => {});
+  return run;
+}
+async function finish(file) {
+  const bytes = joined(file.chunks, file.next);
+  file.chunks = [];
+  if (await holdVerified(file.url, bytes, file.sha256)) await keepWheel(file.url, bytes);
+  file.done = true;
+}
+// One step: the file's first range (after the Cache Storage and a HEAD), else its next range.
+async function step(file) {
+  if (file.done) return;
+  if (!file.started) {
+    file.started = true;
     const kept = await cachedWheel(file.url);
-    if (kept && await holdVerified(file.url, kept, file.sha256)) continue;
+    if (kept && await holdVerified(file.url, kept, file.sha256)) { file.done = true; return; }
     // HEAD negotiates the same representation without asking a decoder to
     // consume an incomplete gzip/Brotli stream. Unsupported HEAD falls back
     // to whole-file prefetch, which retains the same lock-file verification.
-    await quiet();
+    await quietFor(file);
+    // A local-assets build is served from the page's own origin: one whole-file
+    // request for each wheel (no HEAD, no ranges), verified like the others.
     let encoded = true;
-    try { encoded = (await fetchRange(file.url, 0, "HEAD")).encoded; }
-    catch (error) { /* the ordinary whole-file GET remains authoritative */ }
+    if (config.assetsMode !== "local") {
+      try { encoded = (await fetchRange(file.url, 0, "HEAD")).encoded; }
+      catch (error) { /* the ordinary whole-file GET remains authoritative */ }
+    }
     let got = await fetchRangeWithRetries(file, encoded ? null : 0);
     if (got.encoded) got = await fetchRangeWithRetries(file, null);
     file.next = got.received;
@@ -639,23 +686,52 @@ async function prefetch(names) {
     file.chunks.push(...got.chunks);
     // A whole file (200), or the server's total reached (a small wheel).
     if (got.whole || (file.total !== null && file.next >= file.total)) await finish(file);
-    else open.push(file);
+    return;
   }
-  open.sort((a, b) => (a.total === null ? Infinity : a.total) - (b.total === null ? Infinity : b.total));
-  for (const file of open) {
-    while (file.total === null || file.next < file.total) {
-      let got = await fetchRangeWithRetries(file, file.next);
-      if (got.encoded) got = await fetchRangeWithRetries(file, null);
-      if (got.whole) {
-        file.next = got.received; file.total = got.total; file.chunks = got.chunks;
-        break;
-      }
-      if (got.received === 0) break;
-      file.next += got.received;
-      file.chunks.push(...got.chunks);
-      if (got.total !== null) file.total = got.total;
-    }
+  let got = await fetchRangeWithRetries(file, file.next);
+  if (got.encoded) got = await fetchRangeWithRetries(file, null);
+  if (got.whole) {
+    file.next = got.received; file.total = got.total; file.chunks = got.chunks;
     await finish(file);
+    return;
+  }
+  if (got.received === 0) { await finish(file); return; }
+  file.next += got.received;
+  file.chunks.push(...got.chunks);
+  if (got.total !== null) file.total = got.total;
+  if (file.total !== null && file.next >= file.total) await finish(file);
+}
+// With tolerant, a file that cannot be fetched is warned about (by name) and
+// left to loadPackage; the others go on. Otherwise the error ends the prefetch.
+async function prefetch(names, tolerant = false) {
+  const files = [];
+  for (const name of names) {
+    const entry = lockPackages[name];
+    if (!entry || !entry.file_name) continue;
+    const url = new URL(entry.file_name, config.indexURL).href;
+    let file = plan.get(url);
+    if (!file) {
+      file = { name: entry.name || entry.file_name, package: canonical(entry.name || name), url, sha256: entry.sha256, next: 0, total: null, chunks: [], started: false, done: false, forced: false, lock: Promise.resolve() };
+      plan.set(url, file);
+    }
+    files.push(file);
+  }
+  const advance = async file => {
+    if (file.done) return;
+    if (isLoaded(file.package)) { file.done = true; plan.delete(file.url); return; }
+    try {
+      await locked(file, () => step(file));
+    } catch (err) {
+      file.done = true;
+      plan.delete(file.url);
+      if (!tolerant) throw err;
+      console.warn("CTMWorker: stage 2 could not fetch " + file.name + " (it loads when imported): " + String((err && err.message) || err));
+    }
+  };
+  for (const file of files) await advance(file);
+  const open = files.filter(file => !file.done).sort((a, b) => (a.total === null ? Infinity : a.total) - (b.total === null ? Infinity : b.total));
+  for (const file of open) {
+    while (!file.done) await advance(file);
   }
 }
 // A failed loadPackage does not reject: Pyodide reports the error through
@@ -679,7 +755,7 @@ async function install(name) {
   } finally {
     clearTimeout(slow);
   }
-  if (entry && entry.file_name) verified.delete(new URL(entry.file_name, config.indexURL).href);
+  if (entry && entry.file_name) { const url = new URL(entry.file_name, config.indexURL).href; verified.delete(url); plan.delete(url); }
   if (!isLoaded(name)) {
     console.warn("CTMWorker: stage 2 could not install " + label + ": " + (errors.join("\n") || "not loaded"));
     const reason = errors.find(text => !/^The following error occurred/.test(text)) || "not installed";
@@ -691,24 +767,64 @@ let setupRunning = null;
 async function setup() {
   const steps = config.background || {};
   const packages = steps.packages || [];
-  if (packages.length || steps.run) postStatus((config.messages || {}).initPackages || "Initialising Python packages ...");
-  if (packages.length) {
-    let lock = true;
+  const optional = steps.optional || [];
+  if (packages.length || optional.length || steps.run) postStatus((config.messages || {}).initPackages || "Initialising Python packages ...");
+  let lock = true;
+  if (packages.length || optional.length) {
     try { await readLock(); } catch (err) { lock = false; }
+  }
+  if (packages.length) {
     const wanted = closure(packages).filter(name => !isLoaded(name));
     // Without the lock file there is nothing to prefetch: the installs
     // download inside Pyodide's lock, one package at a time.
-    if (lock) await prefetch(wanted);
+    if (lock) {
+      await prefetch(wanted);
+      // The page's own packages are fetched with the required ones, before
+      // the first install: downloading and installing in turns, in two rounds,
+      // would be slower than one round of each. A file that cannot be fetched
+      // here is left to its install below.
+      const own = closure(optional.filter(name => lockPackages[canonical(name)])).filter(name => !isLoaded(name) && !wanted.includes(name));
+      if (own.length) await prefetch(own, true);
+    }
     for (const name of wanted) {
       if (!isLoaded(name)) await whenIdle(() => install(name));
     }
   }
   if (steps.run) await whenIdle(() => pyodide.runPythonAsync(steps.run));
+  // The page's packages that belong to this component's cells (optional) are
+  // best effort: only those this release's lock has, and a download that
+  // fails is no failure of stage 2, nor does it stop the others; the package
+  // loads where it is imported, as it did before they were listed.
+  if (lock && optional.length) await loadBestEffort(optional);
+}
+// The packages of the other components on the page (late): after stage 2, in
+// the background; nothing waits for them (the answer to init and whenSetup
+// are long out), and a Check or Run that needs one takes part in its download.
+async function loadBestEffort(names) {
+  const known = names.filter(name => lockPackages[canonical(name)]);
+  const extra = closure(known).filter(name => !isLoaded(name));
+  try { await prefetch(extra, true); }
+  catch (err) { console.warn("CTMWorker: stage 2 could not load the page's packages (they load when imported): " + String((err && err.message) || err)); }
+  for (const name of extra) {
+    if (isLoaded(name)) continue;
+    try { await whenIdle(() => isLoaded(name) ? 0 : install(name)); }
+    catch (err) { console.warn("CTMWorker: stage 2 could not load " + name + " (it loads when imported): " + String((err && err.message) || err)); }
+  }
+}
+let lateRunning = null, lateDone = false;
+function startLate() {
+  const names = (config.background || {}).late || [];
+  if (lateRunning || lateDone || !names.length) return lateRunning;
+  lateRunning = (async () => {
+    try { await readLock(); } catch (err) { return; }
+    await loadBestEffort(names);
+  })().catch(() => {}).then(() => { lateRunning = null; lateDone = true; });
+  return lateRunning;
 }
 function startSetup() {
   if (setupRunning) return setupRunning;
   setupRunning = setup().then(
-    () => { self.postMessage({ type: "setup", ok: true }); },
+    () => { self.postMessage({ type: "setup", ok: true }); startLate(); },
     err => { setupRunning = null; self.postMessage({ type: "setup", ok: false, message: String((err && err.message) || err) }); });
   return setupRunning;
 }

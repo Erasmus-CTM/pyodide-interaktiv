@@ -538,10 +538,51 @@ function qpyodideCanvasSetup(backend) {
 // ---------------------------------------------------------------------------
 
 /**
+ * Wheels that the page's worker has already fetched and verified. The worker
+ * (ctm-libs' runtime/pyodide-worker.js) keeps every wheel it prefetched, once
+ * its SHA-256 equals the lock file's, in the Cache Storage "ctm-pyodide-wheels",
+ * and it fetches them past the HTTP cache (cache: no-store), so the HTTP cache
+ * does not have them: this instance used to download matplotlib and its
+ * dependencies a second time (13 MB). This fetch serves a wheel from that
+ * Cache Storage, after checking its SHA-256 against the lock file again; a wheel
+ * the Cache Storage does not have, or that does not verify, comes from the
+ * network as before, with the integrity check Pyodide asks for.
+ */
+function qpyodideCachedWheelFetch(indexURL, networkFetch) {
+  let hashes = null;
+  const lock = () => hashes || (hashes = (async () => {
+    const data = await (await networkFetch(indexURL + "pyodide-lock.json")).json();
+    const known = new Map();
+    for (const entry of Object.values(data.packages || {})) {
+      if (entry.file_name && entry.sha256) known.set(new URL(entry.file_name, indexURL).href, String(entry.sha256).toLowerCase());
+    }
+    return known;
+  })());
+  return async function (input, init) {
+    const url = typeof input === "string" ? input : (input && (input.href || input.url)) || String(input);
+    if (url.startsWith(indexURL) && url.endsWith(".whl") && globalThis.caches && globalThis.crypto && crypto.subtle) {
+      try {
+        const kept = await (await caches.open("ctm-pyodide-wheels")).match(url);
+        const sha = (await lock()).get(url);
+        if (kept && sha) {
+          const bytes = new Uint8Array(await kept.arrayBuffer());
+          const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+          if (digest === sha) return new Response(bytes, { status: 200, headers: { "Content-Type": "application/octet-stream" } });
+        }
+      } catch (err) {
+        // Whatever goes wrong here, the network is the way it was.
+      }
+    }
+    return networkFetch(input, init);
+  };
+}
+
+/**
  * Loads the canvas instance on first call and always returns the same one
- * afterward. The download comes almost entirely from the HTTP cache,
- * because the worker has already fetched the same files; the time is spent
- * on WebAssembly instantiation and unpacking matplotlib.
+ * afterward. Its wheels come from the worker's verified copies in the Cache
+ * Storage when it has them (qpyodideCachedWheelFetch), else from the network;
+ * the rest of the time is spent on WebAssembly instantiation and unpacking
+ * matplotlib.
  */
 function qpyodideCanvasEngine() {
   const state = globalThis.qpyodideCanvasPlots;
@@ -550,7 +591,10 @@ function qpyodideCanvasEngine() {
   state.status = "booting";
   state.bootPromise = (async () => {
     const started = performance.now();
-    const indexURL = qpyodideCustomizedPyodideOptions.indexURL;
+    // In a local-assets build the worker takes Pyodide from the build's own folder (an
+    // absolute URL); a relative path in the settings would resolve against this script.
+    const local = globalThis.CTM_ASSETS && globalThis.CTM_ASSETS.mode === "local" && globalThis.CTMAssets;
+    const indexURL = local ? globalThis.CTMAssets.url("pyodide") : qpyodideCustomizedPyodideOptions.indexURL;
     const mod = await import(indexURL + "pyodide.mjs");
 
     const py = await mod.loadPyodide({
@@ -563,7 +607,15 @@ function qpyodideCanvasEngine() {
       stderr: (text) => console.warn("qpyodide/canvas:", text)
     });
 
-    await py.loadPackage("matplotlib");
+    // The fetch of this load only: other requests of the page go through unchanged.
+    const networkFetch = globalThis.fetch;
+    const cachedFetch = qpyodideCachedWheelFetch(indexURL, networkFetch);
+    globalThis.fetch = cachedFetch;
+    try {
+      await py.loadPackage("matplotlib");
+    } finally {
+      if (globalThis.fetch === cachedFetch) globalThis.fetch = networkFetch;
+    }
     state.backend = qpyodideCanvasBackendFor(py.version, state.backend);
     await py.runPythonAsync(qpyodideCanvasSetup(state.backend));
 
