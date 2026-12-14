@@ -73,6 +73,10 @@ feedback/anthropic-sdk.js
     LICENSES/anthropic-sdk-host-environment-MIT.txt (the LICENSE of the npm package @jsdevtools/host-environment 2.1.2,
     the same project; the pinned commit's own file was not read).
   The SDK's other vendored code (type-fest, @standard-schema/spec types) is TypeScript types only and is not in the bundle.
+  Two runtime pieces of the SDK are also borrowed from elsewhere: src/internal/decoders/line.ts (its comment: "A re-implementation of
+  httpx's `LineDecoder`" in Python, https://github.com/encode/httpx, BSD-3-Clause) and the ~20-line ReadableStream polyfill in
+  src/internal/shims.ts and stream-utils.ts (taken from a comment in https://github.com/MattiasBuelens/web-streams-polyfill pull request 122).
+  The SDK ships no separate notice for either, and no further licence text is added here.
   - @opentelemetry/api 1.10.0, https://github.com/open-telemetry/opentelemetry-js.
     "Copyright The OpenTelemetry Authors" (header of its source files, with
     "SPDX-License-Identifier: Apache-2.0"). Apache License, Version 2.0; text:
