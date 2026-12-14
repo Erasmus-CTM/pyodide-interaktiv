@@ -42,6 +42,8 @@ test('the third-party files of the shipped ctm-libs copy come with their NOTICE 
     [libs + 'LICENSES/standardwebhooks-MIT.txt']: ['Copyright (c) 2023 Standard Webhooks'],
     [libs + 'LICENSES/stablelib-base64-MIT.txt']: ['Copyright (C) 2016 Dmitry Chestnykh'],
     [libs + 'LICENSES/fast-sha256-Unlicense.txt']: ['free and unencumbered software'],
+    [libs + 'LICENSES/anthropic-sdk-qs-BSD-3-Clause.txt']: ['Copyright (c) 2014, Nathan LaFreniere and other', 'Redistributions in binary form must reproduce'],
+    [libs + 'LICENSES/anthropic-sdk-MIT.txt']: ['MIT License below still applies', 'Permission is hereby granted'],
     [libs + 'ui/vendor/sortable.LICENSE']: ['Copyright (c) 2019 All contributors to Sortable'],
     [libs + 'feedback/anthropic-sdk.LICENSE']: ['Copyright 2023 Anthropic, PBC.']
   };
@@ -53,6 +55,7 @@ test('the third-party files of the shipped ctm-libs copy come with their NOTICE 
 
 test('the AGPL text, the NOTICE and the upstream exception are inside _extensions/pyodide-interaktiv/, and no licence folder lies outside', () => {
   assert.equal(read(OWN + 'LICENSE'), read('LICENSE'));
+  assert.equal(read('_extensions/ctm-libs/LICENSE'), read('LICENSE'), 'the shipped ctm-libs carries the same AGPL text');
   assert.ok(!fs.existsSync(path.join(ROOT, 'LICENSES')), 'LICENSES/ must live in the extension folder');
   const root = squash(read('NOTICE'));
   assert.ok(root.includes('_extensions/pyodide-interaktiv/NOTICE') && root.includes('_extensions/ctm-libs/NOTICE'));

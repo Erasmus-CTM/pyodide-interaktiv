@@ -71,12 +71,12 @@ Can be disabled via `feedback-hints: false`.
 ```yaml
 pyodide:
   packages: [numpy, pandas]      # packages to install via micropip on startup
-  preload-packages: true        # false: load optional packages only when imported
+  preload-packages: auto        # auto (default) | true | false: which packages load at the start
   base-url: https://cdn.jsdelivr.net/pyodide/v0.28.3/   # optional; WebAgg plots need Pyodide 0.28+
   build-variant: full
   show-startup-message: true
   feedback: true                 # show AI feedback buttons (default: true)
-  feedback-storage: local        # default: local | session
+  feedback-storage: session      # default: session | local
   feedback-hints: true           # progressive hints (default: true)
   pdf-fallback: false            # PDF/docx: highlight {pyodide-python} as plain Python (default: false)
   pdf-autoexec: false            # PDF/docx: actually run {pyodide-python} cells and show real output (default: false)
@@ -85,7 +85,9 @@ pyodide:
 ```
 
 Packages imported in the code are additionally loaded on demand by Pyodide
-(`loadPackagesFromImports`). `requests`/`urllib3` are shimmed via
+(`loadPackagesFromImports`); with `preload-packages: auto` (the default) the
+ones the page's code names are already there when the page is ready (see
+"Which packages load at the start" below). `requests`/`urllib3` are shimmed via
 `pyodide_http`, so `pd.read_csv(url)` works directly.
 
 **How the options combine (1.9).** On HTML pages the `pyodide:` options are
@@ -94,8 +96,8 @@ the `_metadata.yml` files and the page's front matter each contribute their
 keys, the nearest winning, so a page that sets `pyodide: lang: de` keeps the
 project's `feedback: false` (before 1.9 a page's own `pyodide:` map replaced
 the project's). The on/off options (`show-startup-message`, `feedback`,
-`feedback-hints`, `local-storage`, `html-autoexec`, `preload-packages`) take `true`, `false`,
-`1` or `0`; any other value warns once and uses the default (before, a
+`feedback-hints`, `local-storage`, `html-autoexec`) take `true`, `false`,
+`1` or `0` (`preload-packages` also takes `auto`); any other value warns once and uses the default (before, a
 value such as `feedback: yes` broke the page's script). A key that looks
 like a credential (`api-key`, `token`, `secret`, …) stops the render:
 Quarto metadata is published with the site. PDF, docx and the other
@@ -376,9 +378,40 @@ there's no duplicate output. `format="gif"` requires `Pillow` to be loaded
 
 ### Rich HTML output in general
 
-If a cell's last statement returns an HTML string, it's embedded as HTML –
-**including execution of embedded `<script>` tags**. `zeige_animation()`,
-`zeige_svg()`, and libraries like Plotly build on this.
+If a cell's last statement returns an HTML string, it's shown as HTML –
+**including execution of embedded `<script>` tags** – in a sandboxed frame
+(`<iframe sandbox="allow-scripts">` without `allow-same-origin`, built from `srcdoc`).
+`zeige_animation()`, `zeige_svg()` and the matplotlib animation player build on this.
+
+The frame is isolated from the page: a script in it cannot read or change the page's
+DOM, its storage (other components' saved answers, the AI-feedback settings), its
+cookies or its address, and it cannot navigate the page. A Content-Security-Policy in
+the frame allows inline script and style and `data:`/`blob:` images, fonts and media,
+and **no network**: everything the output shows has to be inside the HTML. A library
+such as Plotly must be inlined (`include_plotlyjs=True`, several MB); a
+`<script src="https://…">` or an `<img src="https://…">` is refused, and the frame then
+shows one line, "External resources are not loaded; include libraries inline.". The
+matplotlib animation player (`to_jshtml`, `zeige_animation()`) asks for Font Awesome
+from a CDN; the frame draws the player's nine button icons itself, so the player looks
+the same offline and the line does not appear for it.
+
+The frame's height follows its content through a message that the page accepts only
+from that frame (its own window, with its token and the id of the current load; the token
+catches an accidental navigation and is not a secret from the frame's own content), up to
+10 000 px; a longer output (a table of thousands of rows) scrolls inside the frame, and
+a wide one scrolls sideways. The page pings the frame after every load and again every
+second, and the document made by the page answers; a frame that leaves that document (a
+meta refresh, a link, `location` set while the page was parsed or later) is not answered,
+is removed after ten pings (about 10 s), and the cell says so. A busy frame answers when it
+is free, a frame that rewrites its own document stays, and a link inside the document
+(`href="#"`, `#part`, also in an svg or a shadow root) is followed in the frame, never by loading the page into it (the frame
+document has `<base href="about:srcdoc">`, so `:target` and `hashchange` work). A frame that navigates to a response that never
+finishes says so on `pagehide` and is removed when nothing answers; a frame that is busy for more than 10 s while it has a process of its
+own is removed too ("stopped responding or left its frame"). Output mode `exam` shows returned HTML as literal text
+and creates no frame.
+
+The test `tests/browser/html-output.mjs` runs in Chromium, Firefox and WebKit in CI
+(`html-output-browser`).
 
 ---
 
@@ -410,25 +443,88 @@ ctm-libs' catalogue `pyodide-interaktiv`; the Python worker, its RPC and
 `coi-serviceworker.js` are ctm-libs' (`runtime/pyodide-worker.js`,
 `CTMWorker`), shared with the other CTM components.
 
-**Plain Python IDE.** Set `pyodide: preload-packages: false` to skip the
-automatic pyodide_http, micropip and matplotlib preload and HTTP patch.
-Explicit `pyodide: packages` entries still install. Each run still resolves
-imports, so importing matplotlib later loads it and enables plot output on
-that run. Plain Python does not initialize plotting. The default is `true`,
-which retains course startup behavior. This option changes package loading,
-not the editor or the readiness/restart sequence.
+**Which packages load at the start (`preload-packages`).** The value is
+`auto`, `true` or `false` (`1` and `0` mean `true` and `false`; anything else
+warns and uses `auto`).
+
+- `auto` (the default). Every page loads pyodide_http and micropip (the HTTP
+  patch that makes `requests` and `pd.read_csv(url)` work) in the background
+  stage. Beyond that it loads what the page needs, found when the page is
+  rendered: the imports of every `pyodide` cell (setup, output and
+  interactive cells alike) and the `pyodide: packages` entries, mapped to
+  Pyodide packages with the package lock of the Pyodide release in use
+  (`numpy`, `scipy`, `sympy`, ...), each with its dependencies. A page that
+  imports matplotlib, or a package that depends on it (networkx, for
+  example), gets matplotlib and the plot setup; a page with no import
+  outside the standard library loads no wheel beyond the two above, so it is
+  ready sooner and fetches less. The reading is textual: an import statement
+  counts wherever it stands (also in a comment or a string, across a backslash
+  continuation, with non-ASCII names), and so does a module name that is the
+  argument of `importlib.import_module(...)`, `import_module(...)` or
+  `__import__(...)`; other strings (`"click"`) are text, not modules. A module
+  the lock does not know, a standard library module and a module of your own
+  load nothing. No wheel is repacked or changed. The same list serves every CTM
+  component on the page (`py-exercise`, `math-exercise` add their code to it),
+  so a package is fetched once. This extension's own packages (what its cells
+  import and `pyodide: packages`) are loaded before Run is enabled; the
+  packages the other components need follow in the background, and no Run waits
+  for them (a Run or a Check that needs one before it has arrived shares the
+  download that is under way). In a build with local assets only packages of
+  the local subset are on the list; nothing is fetched from PyPI.
+- `true`. The fixed set of the earlier versions: pyodide_http, micropip and
+  matplotlib with their dependencies, whatever the page imports. The page's
+  list is not read: the packages other components name are not loaded early
+  (they load when their Check imports them, as before). The setting is page-wide: it
+  holds whichever component asks for the Python worker first.
+- `false`. A plain Python IDE: nothing is preloaded and the HTTP patch is
+  not run; the page's list is not read either.
+
+What loads at the start, by value (the page's list is the imports of all CTM
+components on the page, `py-exercise` and `math-exercise` included):
+
+| | this extension's cells | other components' code on the page | a cell that imports a missing package |
+|---|---|---|---|
+| `auto` | its own imports, before Run is enabled | after that, in the background; no Run waits | the safety net loads it and says so |
+| `true` | the fixed set (matplotlib), before Run is enabled | not preloaded; loaded when their Check imports it | loaded when it imports it, no note |
+| `false` | nothing | not preloaded | loaded when it imports it, no note |
+| no `pyodide-interaktiv` on the page | not applicable | `py-exercise` and `math-exercise` load the whole list in the start stage, as before: their first Check finds its packages | not applicable |
+
+Explicit `pyodide: packages` entries install in every mode. Each run still
+resolves the imports of its code, so a package that was not preloaded loads
+when a cell imports it, and importing matplotlib then enables plot output on
+that run. Plain Python does not initialize plotting. This option changes
+package loading, not the editor or the readiness/restart sequence.
+
+**A package that was not found in the code (`auto`).** An import the
+reading cannot see, such as `importlib.import_module(name)` with a name built
+at run time, fails with `ModuleNotFoundError` on the first run. When the
+Pyodide lock can provide that package (in a build with local assets: when
+the local subset has it), the cell's error is followed by a short line
+(English, German, Norwegian Bokmål and Nynorsk, Swedish, Danish; other languages get English) saying that the
+package was loaded and the cell should be run again; the cells that have a Run button (interactive cells) are not run again by
+themselves, and the next run has the package (for matplotlib, the plot setup too). A start-up or output cell has no Run button the
+learner could press again, so it is run again once, by itself and without the line, after the package has loaded.
+That silent second run repeats everything the code did before the failing import (a counter that the cell
+increments, a file it writes): put the imports at the top of start-up and output cells,
+so that nothing runs twice. A module that no package provides, and any other error, get no line and no second run.
+`true` and `false` do not do this.
 
 **Start-up in two stages.** First the interpreter (and `pyodide: packages`,
 which a check may import): `qpyodideReady` resolves, and other components'
-checks on the page can run. Then pyodide_http, micropip and matplotlib load
+checks on the page can run. Then pyodide_http, micropip and, in `auto`, the
+packages the page's code imports (in `true`, matplotlib) load
 in the background without getting in a check's way: they download in small
 pieces that pause while a check downloads, and install while nothing else
-runs. This extension's cells wait for both: the status line says "Ready"
-and Run is enabled only then, as before. The plot setup (importing
+runs. This extension's cells wait for those (its own packages): the status
+line says "Ready" and Run is enabled only then, as before. The packages that
+other components on the page need load after that, and nothing waits for them. The plot setup (importing
 `pyplot`) runs with the first cell run after matplotlib is loaded, startup cells included. If the
-extra packages cannot be loaded, the status line says that plots are not
-available and offers **Retry**; other cells run anyway (a cell that imports
-matplotlib shows the error). After a restart, Run waits for the new start,
+extra packages cannot be loaded, the status line says that some packages
+could not be loaded and names the first one, and offers **Retry**; other cells run anyway (a cell that imports
+that package shows the error). The sentence begins "Plots are not available", which was written for matplotlib;
+in `auto` the required packages are pyodide_http and micropip, so it can name one of those while plots work.
+(A failed download of a package from the page's list is not this failure: it is a console warning, and the
+package loads when a cell imports it.) After a restart, Run waits for the new start,
 and the startup cells run again from the setup cells on. A Run clicked during
 the startup phase waits for it; Runs clicked on several cells then run in
 click order. `qpyodideStartupPhaseDone`
@@ -618,8 +714,11 @@ extra entry. The
 gear opens one shared settings dialog for all exercises on the page; copy-prompt
 mode is the default. Previously saved Pyodide credentials are offered for explicit
 import in that dialog. Settings storage follows `ai-feedback: storage:` when it
-is set, otherwise `pyodide: feedback-storage:` (default `local`; `session` keeps
-settings for one tab); learners can change it in the dialog.
+is set, otherwise `pyodide: feedback-storage:` (default `session`: the settings,
+the API key included, stay in the browser tab; `local` remembers them on the device
+and is an explicit choice); learners can change it in the dialog. A configuration
+that an earlier version saved in local storage is still read, and saving the dialog
+with "This tab" moves it to the tab.
 
 Supply `#| task: ...` for the assignment and optionally
 `#| feedback-context: context-id` for explicitly selected prose. Omitted feedback
@@ -778,7 +877,14 @@ want a reset.
 ---
 # Exam output and the shared Python worker
 
-Set `pyodide: {output-mode: exam, preload-packages: false}` for the exam IDE.
+Set `pyodide: {output-mode: exam, preload-packages: false}` for the exam IDE
+with nothing preloaded; with the default `auto` the exam page loads the
+packages its own cells import before Run is enabled (so a learner's first Run
+finds them without a download, which matters on a slow exam network), and then,
+in the background, the packages the other CTM components on the page need
+(`py-exercise`, `math-exercise`): on an exam page that has both, those download
+too, unless you set `preload-packages: true` (only matplotlib, nothing from
+other components) or `false`.
 Exam output contains text and PNG images. Returned HTML is literal text;
 JavaScript animations and canvas upgrades are disabled. Ordinary courses keep
 `output-mode: rich`. An explicitly requested canvas upgrade in that mode still

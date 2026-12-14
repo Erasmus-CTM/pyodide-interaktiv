@@ -67,7 +67,7 @@ test('F-79: a page\'s pyodide: map no longer drops the project\'s keys', { skip 
   assert.deepEqual([...s.qpyodideInstallPythonPackagesList], ['sympy', 'networkx']);
   assert.equal(s.qpyodideCustomizedPyodideOptions.env.HOME, '/home/learner');
   assert.equal(s.qpyodideLang, 'de');
-  assert.equal(s.qpyodidePreloadPackages, true, 'existing courses keep automatic preloads');
+  assert.equal(s.qpyodidePreloadPackages, 'auto', 'the default is auto: the packages the page imports');
 }));
 
 test('1 and 0 keep their meaning, as YAML numbers and as strings; empty values are unset', { skip }, () => withProject({
@@ -78,7 +78,7 @@ test('1 and 0 keep their meaning, as YAML numbers and as strings; empty values a
   assert.equal(r.status, 0, r.stderr);
   const s = settings(dir, 'page.qmd');
   assert.equal(s.qpyodideShowStartupMessage, false);
-  assert.deepEqual({ ...s.qpyodideFeedbackOptions }, { enabled: true, storage: 'local', hints: false, uiLanguage: 'en' });
+  assert.deepEqual({ ...s.qpyodideFeedbackOptions }, { enabled: true, storage: 'session', hints: false, uiLanguage: 'en' });
   assert.equal(s.qpyodideLocalStorageOptions.enabled, true);
   assert.doesNotMatch(r.stderr, /must be true or false/);
 }));
@@ -185,4 +185,51 @@ test('preload-packages: false survives real shared settings; a page may opt back
   assert.equal(settings(dir, 'plain.qmd').qpyodidePreloadPackages, false);
   assert.equal(settings(dir, 'plots.qmd').qpyodidePreloadPackages, true);
   assert.deepEqual([...settings(dir, 'plain.qmd').qpyodideInstallPythonPackagesList], ['networkx']);
+}));
+
+// The page's own list of Python packages (ctm.python), as written at render time.
+function pageList(dir, page) {
+  const html = fs.readFileSync(path.join(dir, page.replace(/\.qmd$/, '.html')), 'utf8');
+  const m = html.match(/<script type="application\/json" id="ctm-python-preload">([^<]*)<\/script>/);
+  return m ? JSON.parse(m[1]).packages : null;
+}
+const cellOf = code => '\n```{pyodide-python}\n' + code + '\n```\n';
+
+test('preload-packages: auto is the default; true, false, 1, 0 and auto keep their meaning; anything else warns and uses auto', { skip }, () => withProject({
+  '_quarto.yml': yml(['none.qmd', 'auto.qmd', 'yes.qmd', 'no.qmd', 'one.qmd', 'zero.qmd', 'text.qmd', 'bad.qmd']),
+  'none.qmd': '---\ntitle: t\n---\n' + CELL,
+  'auto.qmd': '---\ntitle: t\npyodide:\n  preload-packages: auto\n---\n' + CELL,
+  'yes.qmd': '---\ntitle: t\npyodide:\n  preload-packages: true\n---\n' + CELL,
+  'no.qmd': '---\ntitle: t\npyodide:\n  preload-packages: false\n---\n' + CELL,
+  'one.qmd': '---\ntitle: t\npyodide:\n  preload-packages: 1\n---\n' + CELL,
+  'zero.qmd': '---\ntitle: t\npyodide:\n  preload-packages: "0"\n---\n' + CELL,
+  'text.qmd': '---\ntitle: t\npyodide:\n  preload-packages: "true"\n---\n' + CELL,
+  'bad.qmd': '---\ntitle: t\npyodide:\n  preload-packages: maybe\n---\n' + CELL,
+}, dir => {
+  const r = render(dir);
+  assert.equal(r.status, 0, r.stderr);
+  const got = Object.fromEntries(['none', 'auto', 'yes', 'no', 'one', 'zero', 'text', 'bad'].map(n => [n, settings(dir, n + '.qmd').qpyodidePreloadPackages]));
+  assert.deepEqual(got, { none: 'auto', auto: 'auto', yes: true, no: false, one: true, zero: false, text: true, bad: 'auto' });
+  // M1: the page-wide setting for the page worker: auto reads the page's list (this extension's own packages are stage 2),
+  // true keeps its fixed set and false is a plain IDE, neither reads the list, whichever component asks for the worker first.
+  const wide = Object.fromEntries(['none', 'auto', 'yes', 'no', 'one', 'zero'].map(n => [n, settings(dir, n + '.qmd').__ctmPagePackages]));
+  assert.deepEqual(wide, { none: 'pyodide-interaktiv', auto: 'pyodide-interaktiv', yes: false, no: false, one: false, zero: false });
+  assert.match(r.stderr, /preload-packages must be auto, true or false \(or 1 or 0\) \(found maybe in bad\.qmd\); using auto/);
+}));
+
+test('auto: the page\'s list holds the imports of its cells, packages: entries and nothing for stdlib or local modules; true and false add nothing of their own', { skip }, () => withProject({
+  '_quarto.yml': yml(['numpy.qmd', 'plain.qmd', 'listed.qmd', 'yes.qmd', 'no.qmd']),
+  'numpy.qmd': '---\ntitle: t\n---\n' + cellOf('import numpy as np\nimport json, os\nimport mymodule') + cellOf('from scipy import stats'),
+  'plain.qmd': '---\ntitle: t\n---\n' + cellOf('import json\nprint(1)'),
+  'listed.qmd': '---\ntitle: t\npyodide:\n  packages: [networkx]\n---\n' + CELL,
+  'yes.qmd': '---\ntitle: t\npyodide:\n  preload-packages: true\n---\n' + cellOf('import numpy'),
+  'no.qmd': '---\ntitle: t\npyodide:\n  preload-packages: false\n---\n' + cellOf('import numpy'),
+}, dir => {
+  const r = render(dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(pageList(dir, 'numpy.qmd'), ['numpy', 'scipy']);
+  assert.equal(pageList(dir, 'plain.qmd'), null, 'no list when nothing is imported');
+  assert.deepEqual(pageList(dir, 'listed.qmd'), ['networkx']);
+  assert.equal(pageList(dir, 'yes.qmd'), null, 'true loads its fixed three and not the page\'s imports');
+  assert.equal(pageList(dir, 'no.qmd'), null);
 }));

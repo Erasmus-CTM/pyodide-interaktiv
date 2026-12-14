@@ -160,6 +160,13 @@ fieldset:disabled .qpyodide-button {
   margin-top: 0.5rem;
   overflow-x: auto;
 }
+/* The output is a sandboxed frame; its height follows its content. */
+.qpyodide-html-output > .qpyodide-html-frame {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  border: 0;
+}
 
 /* Loading indicator for non-interactive cells */
 .qpyodide-non-interactive-loading-container.qpyodide-cell-needs-evaluation,

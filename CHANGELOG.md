@@ -11,10 +11,71 @@
   exception), and the generated copy carries ctm-libs' own `NOTICE` and `LICENSES/`. The root `NOTICE` points to both.
   `tests/notices.test.cjs` keeps these in step.
 
-- **Re-sync with ctm-libs 4b93782** (ctm-libs PR #71, branch `docs/notices`; `python scripts/sync-ctm-libs.py <ctm-libs> --check` passes). The
-  generated copy now holds ctm-libs' `NOTICE` and `LICENSES/`, the vendored Sortable.js with its licence text, and the parsons input that
-  ctm-libs gained since 3916076. The sandboxed HTML output (PR #22) syncs ctm-libs #72: whichever of the two merges second needs a re-sync.
+- **Re-sync with ctm-libs ed0c47a** (ctm-libs PR #71, branch `docs/notices`; `python scripts/sync-ctm-libs.py <ctm-libs> --check` passes). The
+  generated copy holds ctm-libs' `NOTICE`, `LICENSE` and `LICENSES/` (with the texts of the SDK's own `qs`, BSD-3-Clause, and of the SDK's MIT
+  licence), the vendored Sortable.js with its licence text, the parsons input, the page-wide Pyodide preload and the reviewed equivalence
+  input. The sandboxed HTML output (PR #22) and the preload (PR #23) are merged. After ctm-libs #71 merges, this copy must be synced again to
+  ctm-libs main (the recorded commit is the branch head until then).
 
+- **`preload-packages: auto` is the new default: a page loads what its own code imports, and not matplotlib for everyone.**
+  Before, every page fetched pyodide_http, micropip and matplotlib (14 wheels, 13.2 MB) at the start, imports or no
+  imports. With `auto` the start stage loads pyodide_http and micropip, then the Pyodide packages that this
+  extension's own cells (and the `pyodide: packages` entries) name, with their dependencies, and nothing else: a page without imports fetches about
+  0.1 MB of wheels and is ready sooner, a numpy page gets numpy and no matplotlib, a scipy page the scipy closure, a page that imports
+  matplotlib or a package that depends on it (networkx) gets matplotlib and the plot setup. The code is read when the page is rendered: every `pyodide`
+  cell of every context, mapped to packages with the lock of the Pyodide release in use (ctm-libs `ctm.python`; the list is shared with the
+  other components of the page, API level 4, ctm-libs PR 73). Names are read from `import` and `from ... import` statements (a backslash
+  continuation and a non-ASCII alias included) and from a string that is the argument of `importlib.import_module(...)`,
+  `import_module(...)` or `__import__(...)`. The reading is textual, so a line of a comment that looks like an import counts, but any other
+  string loads nothing (`"click"` or `'river'` in a message is not an import). Stdlib, `js`, `pyodide`, own modules and modules the lock does not know load nothing; in a
+  local-assets build only packages of the local subset are on the list and nothing comes from PyPI. No Pyodide wheel is repacked, trimmed or added.
+  **A Run does not wait for other components' packages.** The Run buttons follow pyodide_http, micropip and this extension's own
+  packages only. What a py-exercise or math-exercise on the same page imports loads afterwards, in the background, and holds no
+  ready signal; a Check or Run that needs a package that is on its way takes part in that download (every byte once). On the page
+  that mixes the components the first Run is no slower than with this extension alone.
+  **`true` and `false` keep their old meaning.** `true` loads the fixed set (pyodide_http, micropip, matplotlib) and does not read
+  the page's list; `false` is a plain Python IDE (nothing preloaded, no HTTP patch). A page without this extension still gets its list
+  from py-exercise and math-exercise. `1` and `0` still count as `true` and `false`; any other value warns and uses `auto`.
+  The matrix is in `docs/reference.md`.
+  **Safety net, `auto` only:** a cell that fails with `ModuleNotFoundError` for a module the lock can provide
+  (`importlib.import_module(name)` with a name the page does not show) gets that package loaded, and a short line after the
+  traceback (en, de, nb/nn, sv, da) says to run the cell again. A cell without a Run button (a start-up or output cell) is run again
+  once by itself after the package has loaded, without the line; that second run repeats what the code did before the failing import
+  (a counter incremented twice), so put the imports first in start-up cells. A failed optional package only warns, once for each package, and
+  the others go on. **The interactive canvas (a second Pyodide instance on the main thread) no longer downloads the matplotlib
+  wheels a second time** (13.1 MB): it takes the wheels the worker has verified from the Cache Storage `ctm-pyodide-wheels` (checked again against the lock's
+  SHA-256) and fetches a missing one from the network with the integrity check on. Tests: `tests/browser/preload.mjs` (Chromium with real Pyodide;
+  the job `preload-browser`), `tests/settings.test.cjs`, `tests/readiness.test.cjs`, `tests/worker-plugin.test.cjs`. Docs: "Which packages load at the
+  start" in `docs/reference.md`; the exam advice says what `auto` does and that other components' packages load too.
+- The shipped ctm-libs is ctm-libs `eca2fa9` (the page's package list with groups and late packages, the guard that puts back what
+  normal work changes, and the per-tab AI-feedback default); the copy is generated by `scripts/sync-ctm-libs.py`, so it also carries the earlier ctm-libs changes
+  between the old record and that commit.
+- **A cell's HTML output runs in a sandboxed frame** (audit part 2, F13). `qpyodideRenderHtmlOutput` no longer assigns
+  the HTML to the page with `innerHTML` and re-creates its `<script>` tags, which ran learner or author script as
+  page script (it could read `localStorage`, including the AI-feedback key, and rewrite other components' saved
+  answers and results). The HTML, scripts included, now goes into `<iframe sandbox="allow-scripts">` (no
+  `allow-same-origin`) as `srcdoc` with a Content-Security-Policy: inline script and style, `data:` and `blob:`
+  media, no network. The matplotlib animation player, `zeige_svg()` and other self-contained HTML work as before;
+  a script or image that loads from a URL is refused, so Plotly must be inlined, and the frame then shows one line,
+  "External resources are not loaded; include libraries inline.". The frame's height follows its content through a
+  `postMessage` that the page accepts only from that frame's own window and with the frame's token and the id of the current load
+  (the token catches an accidental navigation; it is not a secret from the frame's own content), up to 10 000 px; beyond that (a table of thousands of rows) the frame scrolls, and a wide output scrolls sideways. The
+  page pings the frame after every load, again every second, and the document it made answers: a frame that leaves that
+  document (a meta refresh, a link, `location` set while the page was parsed or later) gets no answer and is removed after
+  ten pings (about 10 s), with a line in the cell. A busy frame (a long script after the load) answers when it is free; a
+  frame that rewrites its own document (`document.open`/`write`) adds its listeners again; a link inside the document
+  (`href="#"`, `#part`, also in an svg or a shadow root) stays in the document, as in a page (`:target` and `hashchange` work): the frame document
+  has `<base href="about:srcdoc">` (the frame's own `<base>` comes first and wins; a `<base>` that a script puts first is refused by the policy's `base-uri`, which allows `about:` URLs only), where the base of a srcdoc is the page's
+  address and a link to `#part` would load the page into the frame. A frame that navigates to a response that never finishes (no `load`
+  event) says "leaving" on `pagehide`, and the page starts pinging then. A frame that stops answering gets the line "The HTML output stopped
+  responding or left its frame, and was removed." (a frame in a process of its own that is busy for more than 10 s is removed: the limit). The matplotlib animation player (`to_jshtml`) asked for Font Awesome from a CDN, which the policy
+  refuses: the frame draws the player's nine button icons itself. Output mode `exam` is unchanged: literal text, no frame.
+  Tests: `tests/html-output-frame.test.cjs` (jsdom) and `tests/browser/html-output.mjs`, which CI runs in Chromium, Firefox and
+  WebKit (the job `html-output-browser`).
+- **The AI-feedback settings are kept for the tab by default** (`pyodide: feedback-storage:` is `session`, was `local`; the
+  shipped ctm-libs does the same without a setting). A configuration an earlier version saved in local storage is
+  still read, and saving the dialog with "This tab" moves it to the tab; nothing moves or deletes it before that (an
+  existing key stays in local storage until the learner saves the dialog again).
 - The shipped ctm-libs is the CTM Assessment 1.0 review head 3916076 (bounded AI
   feedback streams, `ctm-assessment: exam`, the STACK local-build stop, one
   installation per page by code identity). The stale

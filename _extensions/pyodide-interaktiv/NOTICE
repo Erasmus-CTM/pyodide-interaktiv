@@ -59,13 +59,13 @@ plots, multilingual support, and the rest) are AGPL-3.0-or-later (LICENSE).
 
 scripts/sync-ctm-libs.py writes these from Erasmus-CTM/ctm-libs at the commit in
 .github/ctm-libs-source.json; never edit them here. They hold ctm-libs' own
-NOTICE (_extensions/ctm-libs/NOTICE) and licence texts (_extensions/ctm-libs/LICENSES/,
+NOTICE (_extensions/ctm-libs/NOTICE), the AGPL text (_extensions/ctm-libs/LICENSE) and licence texts (_extensions/ctm-libs/LICENSES/,
 and next to the vendored files), which list and carry what the generated copy contains
 from other projects: coi-serviceworker.js (MIT, "Copyright (c) 2021 Guido Zuidhof"; in this
 repository the file first came with 8eb2116 as _extensions/pyodide-interaktiv/coi-serviceworker.js,
 no upstream commit is recorded), Sortable.js 1.15.6 (MIT), the packages bundled in
-feedback/anthropic-sdk.js (@anthropic-ai/sdk, @opentelemetry/api, standardwebhooks,
-@stablelib/base64, fast-sha256) and the npm packages that assets.json names. Because
+feedback/anthropic-sdk.js (@anthropic-ai/sdk and its own copy of qs, with the SDK's MIT
+licence text, @opentelemetry/api, standardwebhooks, @stablelib/base64, fast-sha256) and the npm packages that assets.json names. Because
 the extension folders are copies, the NOTICE and the texts are shipped to everyone who
 installs this repository with `quarto add`; tests/notices.test.cjs fails when
 one of them is missing.

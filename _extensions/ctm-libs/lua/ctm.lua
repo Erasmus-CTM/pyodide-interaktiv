@@ -114,7 +114,9 @@ end
 -- (CTMWorker, ctm.runtime.worker, ctm.runtime.indexURL), the pyodide settings
 -- section and settings.bool's digits option, the pyodide-interaktiv catalogue.
 -- 3: saved-answer registration, manifest, progress and shared copy.
-local ctm = {dir = dir, version = manifestVersion(dir), api = 3}
+-- 4: the page's Python packages (ctm.python: components add their code, the page
+-- worker loads what it imports while the page starts).
+local ctm = {dir = dir, version = manifestVersion(dir), api = 4}
 ctm.fail = fail
 
 -- Absolute path of a file of this installation.

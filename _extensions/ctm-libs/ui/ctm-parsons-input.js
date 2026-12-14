@@ -17,7 +17,7 @@
  * ParsonsInput.parseAnswer(text, spec) is the strict reader of that text (also for hosts that have no DOM). */
 (function (root) {
   'use strict';
-  var VERSION = '0.9.1'; // the version of ctm-libs (_extension.yml), which names the dependency directory; tests/parsons-input.test.cjs keeps them equal
+  var VERSION = '0.10.0'; // the version of ctm-libs (_extension.yml), which names the dependency directory; tests/parsons-input.test.cjs keeps them equal
   var LIMITS = { items: 400, columns: 12, rows: 30, cells: 240, keyLength: 200, textLength: 20000, states: 200, usedTotal: 400,
     chars: 262144, depth: 8, timestamp: 99999999999 };
   var COMPACT_REM = 22; // the widget's width under which the buttons of a selected item are symbols only

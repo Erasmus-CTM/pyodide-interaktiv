@@ -1,8 +1,8 @@
 ctm-libs: notices of derived and vendored material
 ==================================================
 
-This extension is licensed AGPL-3.0-or-later (LICENSE of the repository
-Erasmus-CTM/ctm-libs). This file lists what the extension contains from other
+This extension is licensed AGPL-3.0-or-later (LICENSE in this folder, the same text
+as the LICENSE of the repository Erasmus-CTM/ctm-libs). This file lists what the extension contains from other
 projects: the upstream project, the exact upstream file, the upstream copyright
 line, the upstream licence statement as written, and the pinned upstream version
 or commit. Paths are relative to this folder, which is all that `quarto add`
@@ -53,7 +53,15 @@ feedback/anthropic-sdk.js
   (the repository's package-lock.json pins each version and integrity):
   - @anthropic-ai/sdk 1.16.0, https://github.com/anthropics/anthropic-sdk-typescript.
     "Copyright 2023 Anthropic, PBC." Apache License, Version 2.0; text:
-    feedback/anthropic-sdk.LICENSE.
+    feedback/anthropic-sdk.LICENSE. The package also carries a LICENSE-MIT: the MIT
+    License still applies to the versions published under it and to third-party
+    contributions merged before the change to Apache-2.0 (version 1.0.0); text:
+    LICENSES/anthropic-sdk-MIT.txt.
+  - qs, the SDK's own copy (src/internal/qs of @anthropic-ai/sdk 1.16.0, a vendored
+    TypeScript rewrite, neoqs, https://github.com/PuruVJ/neoqs, of
+    https://github.com/ljharb/qs). "Copyright (c) 2014, Nathan LaFreniere and other
+    contributors"; BSD 3-Clause License; text: LICENSES/anthropic-sdk-qs-BSD-3-Clause.txt
+    (the package's src/internal/qs/LICENSE.md).
   - @opentelemetry/api 1.10.0, https://github.com/open-telemetry/opentelemetry-js.
     "Copyright The OpenTelemetry Authors" (header of its source files, with
     "SPDX-License-Identifier: Apache-2.0"). Apache License, Version 2.0; text:
