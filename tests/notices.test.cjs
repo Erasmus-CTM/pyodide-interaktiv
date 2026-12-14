@@ -43,6 +43,8 @@ test('the third-party files of the shipped ctm-libs copy come with their NOTICE 
     [libs + 'LICENSES/stablelib-base64-MIT.txt']: ['Copyright (C) 2016 Dmitry Chestnykh'],
     [libs + 'LICENSES/fast-sha256-Unlicense.txt']: ['free and unencumbered software'],
     [libs + 'LICENSES/anthropic-sdk-qs-BSD-3-Clause.txt']: ['Copyright (c) 2014, Nathan LaFreniere and other', 'Redistributions in binary form must reproduce'],
+    [libs + 'LICENSES/anthropic-sdk-partial-json-parser-MIT.txt']: ['Copyright (c) 2017 indgov', 'Permission is hereby granted'],
+    [libs + 'LICENSES/anthropic-sdk-host-environment-MIT.txt']: ['Copyright (c) 2015 James Messinger', 'Permission is hereby granted'],
     [libs + 'LICENSES/anthropic-sdk-MIT.txt']: ['MIT License below still applies', 'Permission is hereby granted'],
     [libs + 'ui/vendor/sortable.LICENSE']: ['Copyright (c) 2019 All contributors to Sortable'],
     [libs + 'feedback/anthropic-sdk.LICENSE']: ['Copyright 2023 Anthropic, PBC.']

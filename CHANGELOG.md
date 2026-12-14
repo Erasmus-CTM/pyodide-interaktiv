@@ -11,9 +11,9 @@
   exception), and the generated copy carries ctm-libs' own `NOTICE` and `LICENSES/`. The root `NOTICE` points to both.
   `tests/notices.test.cjs` keeps these in step.
 
-- **Re-sync with ctm-libs ed0c47a** (ctm-libs PR #71, branch `docs/notices`; `python scripts/sync-ctm-libs.py <ctm-libs> --check` passes). The
-  generated copy holds ctm-libs' `NOTICE`, `LICENSE` and `LICENSES/` (with the texts of the SDK's own `qs`, BSD-3-Clause, and of the SDK's MIT
-  licence), the vendored Sortable.js with its licence text, the parsons input, the page-wide Pyodide preload and the reviewed equivalence
+- **Re-sync with ctm-libs 27758d8** (ctm-libs PR #71, branch `docs/notices`; `python scripts/sync-ctm-libs.py <ctm-libs> --check` passes). The
+  generated copy holds ctm-libs' `NOTICE`, `LICENSE` and `LICENSES/` (with the texts of the SDK's own `qs`, BSD-3-Clause, of the SDK's MIT
+  licence, of its vendored partial-json-parser and of the code modified from host-environment), the vendored Sortable.js with its licence text, the parsons input, the page-wide Pyodide preload and the reviewed equivalence
   input. The sandboxed HTML output (PR #22) and the preload (PR #23) are merged. After ctm-libs #71 merges, this copy must be synced again to
   ctm-libs main (the recorded commit is the branch head until then).
 

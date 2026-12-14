@@ -62,6 +62,17 @@ feedback/anthropic-sdk.js
     https://github.com/ljharb/qs). "Copyright (c) 2014, Nathan LaFreniere and other
     contributors"; BSD 3-Clause License; text: LICENSES/anthropic-sdk-qs-BSD-3-Clause.txt
     (the package's src/internal/qs/LICENSE.md).
+  - partial-json-parser, vendored in the SDK (src/_vendor/partial-json-parser; its README: "Vendored from
+    https://www.npmjs.com/package/partial-json-parser and updated to use TypeScript", with local changes to
+    parser.ts). The npm package partial-json-parser 1.2.2 ships a LICENSE, the MIT License, "Copyright (c) 2017
+    indgov"; its package.json says "license": "ISC". Text: LICENSES/anthropic-sdk-partial-json-parser-MIT.txt
+    (the LICENSE of that npm package).
+  - host-environment, the browser detection of the SDK (src/internal/detect-platform.ts, getBrowserInfo:
+    "modified from https://github.com/JS-DevTools/host-environment/blob/b1ab79ecde37db5d6e163c050e54fe7d287d7c92/src/isomorphic.browser.ts").
+    "Copyright (c) 2015 James Messinger"; The MIT License (MIT); text:
+    LICENSES/anthropic-sdk-host-environment-MIT.txt (the LICENSE of the npm package @jsdevtools/host-environment 2.1.2,
+    the same project; the pinned commit's own file was not read).
+  The SDK's other vendored code (type-fest, @standard-schema/spec types) is TypeScript types only and is not in the bundle.
   - @opentelemetry/api 1.10.0, https://github.com/open-telemetry/opentelemetry-js.
     "Copyright The OpenTelemetry Authors" (header of its source files, with
     "SPDX-License-Identifier: Apache-2.0"). Apache License, Version 2.0; text:
