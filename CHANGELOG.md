@@ -2,6 +2,21 @@
 
 ## Unreleased (2.0.0 with step 8)
 
+- **Notices and the upstream licence** (no behaviour change). `docs/acknowledgements.md` no longer says that upstream
+  `coatless-quarto/pyodide` has no licence: since its commit 9217dc9 (6 November 2026) it is AGPL-3.0-or-later with a Quarto Rendered
+  Output Exception, "Copyright (C) 2023-2026 James J Balamuta". `NOTICE` carries that notice, lists the files that have upstream
+  names with the closest upstream revision of each, and lists the third-party files of the shipped ctm-libs copy (coi-serviceworker.js,
+  MIT, Copyright (c) 2021 Guido Zuidhof; the packages bundled in `anthropic-sdk.js`). The notices are inside the extension folders, because
+  `quarto add` copies only those: `_extensions/pyodide-interaktiv/` holds `NOTICE`, `LICENSE` (the AGPL) and `LICENSES/` (the upstream
+  exception), and the generated copy carries ctm-libs' own `NOTICE` and `LICENSES/`. The root `NOTICE` points to both.
+  `tests/notices.test.cjs` keeps these in step.
+
+- **Re-sync with ctm-libs 27758d8** (ctm-libs PR #71, branch `docs/notices`; `python scripts/sync-ctm-libs.py <ctm-libs> --check` passes). The
+  generated copy holds ctm-libs' `NOTICE`, `LICENSE` and `LICENSES/` (with the texts of the SDK's own `qs`, BSD-3-Clause, of the SDK's MIT
+  licence, of its vendored partial-json-parser and of the code modified from host-environment), the vendored Sortable.js with its licence text, the parsons input, the page-wide Pyodide preload and the reviewed equivalence
+  input. The sandboxed HTML output (PR #22) and the preload (PR #23) are merged. After ctm-libs #71 merges, this copy must be synced again to
+  ctm-libs main (the recorded commit is the branch head until then).
+
 - **`preload-packages: auto` is the new default: a page loads what its own code imports, and not matplotlib for everyone.**
   Before, every page fetched pyodide_http, micropip and matplotlib (14 wheels, 13.2 MB) at the start, imports or no
   imports. With `auto` the start stage loads pyodide_http and micropip, then the Pyodide packages that this

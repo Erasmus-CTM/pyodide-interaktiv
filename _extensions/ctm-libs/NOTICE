@@ -1,0 +1,115 @@
+ctm-libs: notices of derived and vendored material
+==================================================
+
+This extension is licensed AGPL-3.0-or-later (LICENSE in this folder, the same text
+as the LICENSE of the repository Erasmus-CTM/ctm-libs). This file lists what the extension contains from other
+projects: the upstream project, the exact upstream file, the upstream copyright
+line, the upstream licence statement as written, and the pinned upstream version
+or commit. Paths are relative to this folder, which is all that `quarto add`
+copies: the full licence texts are in LICENSES/ here (and next to the vendored
+files where they were already shipped: ui/vendor/sortable.LICENSE,
+feedback/anthropic-sdk.LICENSE).
+
+pyodide-interaktiv ships a generated copy of this extension
+(_extensions/ctm-libs there, with this NOTICE and LICENSES/); its own NOTICE lists
+the same files.
+
+1. Vendored and derived files
+-----------------------------
+
+runtime/coi-serviceworker.js
+  Upstream: gzuidhof/coi-serviceworker, https://github.com/gzuidhof/coi-serviceworker,
+  file coi-serviceworker.js. The file's header says "Based on:
+  https://github.com/gzuidhof/coi-serviceworker (MIT license)".
+  Copyright: "Copyright (c) 2021 Guido Zuidhof" (upstream LICENSE).
+  Upstream licence, as written (full text: LICENSES/coi-serviceworker-MIT.txt):
+    "Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, ... The above copyright notice and this
+    permission notice shall be included in all copies or substantial portions of
+    the Software."
+  Upstream's own header line: "/*! coi-serviceworker v0.1.7 - Guido Zuidhof and
+  contributors, licensed under MIT */".
+  Pinned commit: none is recorded in this repository. The file came from
+  pyodide-interaktiv 1.8 (commit 81d3bb9 here, "moved verbatim"), where it was
+  introduced in 8eb2116. It has been rewritten since: the line-by-line
+  similarity ratio (Python difflib) with every upstream revision is at most 0.12
+  (revision 1124025 is the closest). Upstream's latest release is v0.1.7, commit
+  7b1d2a092d0d2dd2b7270b6f12f13605de26f214 (checked 2026-12-12).
+
+ui/vendor/sortable.min.js
+  Upstream: SortableJS/Sortable, npm package sortablejs 1.15.6, file Sortable.min.js,
+  unmodified (scripts/vendor-sortable.cjs --check in the repository). Banner: "/*! Sortable 1.15.6 - MIT |
+  git://github.com/SortableJS/Sortable.git */".
+  Copyright: "Copyright (c) 2019 All contributors to Sortable".
+  Licence: MIT; full text in ui/vendor/sortable.LICENSE.
+  Pin: package.json "sortablejs": "1.15.6"; the repository's package-lock.json integrity
+  sha512-aNfiuwMEpfBM/CN6LY0ibyhxPfPbyFeBTYJKCvzkJ2GkUpazIt3H+QIPAMHwqQ7tMKaHz1Qj+rJJCqljnf4p3A==.
+
+feedback/anthropic-sdk.js
+  A browser bundle (esbuild 0.28.2, scripts/build-anthropic-sdk.cjs in the repository; the bundler
+  drops the packages' own comments) of @anthropic-ai/sdk 1.16.0 and of the
+  packages that it imports. The bundle contains exactly these packages
+  (the repository's package-lock.json pins each version and integrity):
+  - @anthropic-ai/sdk 1.16.0, https://github.com/anthropics/anthropic-sdk-typescript.
+    "Copyright 2023 Anthropic, PBC." Apache License, Version 2.0; text:
+    feedback/anthropic-sdk.LICENSE. The package also carries a LICENSE-MIT: the MIT
+    License still applies to the versions published under it and to third-party
+    contributions merged before the change to Apache-2.0 (version 1.0.0); text:
+    LICENSES/anthropic-sdk-MIT.txt.
+  - qs, the SDK's own copy (src/internal/qs of @anthropic-ai/sdk 1.16.0, a vendored
+    TypeScript rewrite, neoqs, https://github.com/PuruVJ/neoqs, of
+    https://github.com/ljharb/qs). "Copyright (c) 2014, Nathan LaFreniere and other
+    contributors"; BSD 3-Clause License; text: LICENSES/anthropic-sdk-qs-BSD-3-Clause.txt
+    (the package's src/internal/qs/LICENSE.md).
+  - partial-json-parser, vendored in the SDK (src/_vendor/partial-json-parser; its README: "Vendored from
+    https://www.npmjs.com/package/partial-json-parser and updated to use TypeScript", with local changes to
+    parser.ts). The npm package partial-json-parser 1.2.2 ships a LICENSE, the MIT License, "Copyright (c) 2017
+    indgov"; its package.json says "license": "ISC". Text: LICENSES/anthropic-sdk-partial-json-parser-MIT.txt
+    (the LICENSE of that npm package).
+  - host-environment, the browser detection of the SDK (src/internal/detect-platform.ts, getBrowserInfo:
+    "modified from https://github.com/JS-DevTools/host-environment/blob/b1ab79ecde37db5d6e163c050e54fe7d287d7c92/src/isomorphic.browser.ts").
+    "Copyright (c) 2015 James Messinger"; The MIT License (MIT); text:
+    LICENSES/anthropic-sdk-host-environment-MIT.txt (the LICENSE of the npm package @jsdevtools/host-environment 2.1.2,
+    the same project; the pinned commit's own file was not read).
+  The SDK's other vendored code (type-fest, @standard-schema/spec types) is TypeScript types only and is not in the bundle.
+  - @opentelemetry/api 1.10.0, https://github.com/open-telemetry/opentelemetry-js.
+    "Copyright The OpenTelemetry Authors" (header of its source files, with
+    "SPDX-License-Identifier: Apache-2.0"). Apache License, Version 2.0; text:
+    LICENSES/opentelemetry-api-Apache-2.0.txt.
+  - standardwebhooks 1.3.0, https://github.com/standard-webhooks/standard-webhooks
+    (libraries/javascript). "Copyright (c) 2023 Standard Webhooks"; "The MIT License";
+    text: LICENSES/standardwebhooks-MIT.txt. (The text is that of the upstream
+    repository's libraries/javascript/LICENSE, commit
+    d897a9ffdcbb694d8b7fcfbbe18aba43fe0dbddf; the npm package 1.3.0 carries
+    "license": "MIT" and no licence file.)
+  - @stablelib/base64 1.0.1, https://github.com/StableLib/stablelib.
+    "Copyright (C) 2016 Dmitry Chestnykh"; MIT; text: LICENSES/stablelib-base64-MIT.txt.
+  - fast-sha256 1.3.0, https://github.com/dchest/fast-sha256-js. "This is free and
+    unencumbered software released into the public domain."; Unlicense; text:
+    LICENSES/fast-sha256-Unlicense.txt.
+
+2. Files not stored here that the build copies into a site
+-----------------------------------------------------------
+
+assets.json names npm packages that a build copies into a
+site when the author asks for local assets (otherwise the page loads them from
+jsDelivr). They are not in this repository; each keeps the licence file of its
+package. The reported licences (npm metadata, recorded by CTM Assessment in
+integration/assets-metadata.json) are: monaco-editor 0.46.0 (MIT), katex 0.16.47
+(MIT), @fortawesome/fontawesome-free 6.5.1 ((CC-BY-4.0 AND OFL-1.1 AND MIT)),
+mathjax 3.2.2 (Apache-2.0), @fontsource/source-sans-pro 5.3.0 (OFL-1.1).
+The Pyodide runtime (0.28.3, MPL-2.0) and its packages are loaded by the page;
+CTM Assessment keeps their licence texts (integration/assets-licences/).
+
+3. Interfaces with other projects, no code taken
+------------------------------------------------
+
+ui/ctm-parsons-input.js reads and writes the JSON answer of STACK's Parsons
+input ("STACK's JSON, exactly as STACK's Parsons input stores it") and is built
+on Sortable.js (above). The file is ctm-libs' own, AGPL-3.0-or-later.
+runtime/pyodide-runtime.js uses the runtime instance of pyodide-interaktiv (a fork of
+coatless-quarto/pyodide) when the page has one, and takes no file from it.
+Code that originated in Erasmus-CTM/math-exercise and Erasmus-CTM/pyodide-interaktiv
+(feedback-core.js, feedback-dom.js, the runtime files) is the same project's own
+work, AGPL-3.0-or-later.

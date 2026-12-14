@@ -128,7 +128,7 @@ CTMLocales.add("equiv",
     "checkTooLarge": "This line is too large to check. Make it shorter or simpler, and check again.",
     "checkUngraded": "This argument could not be graded. Check each line again.",
     "checkShort": "An argument needs at least two lines: the expression you start from, and the result, with your steps between them.",
-    "checkRepeat": "A line that only repeats the line before it (in another order, or with the sides turned) does not count as a step. Add the steps that lead from the first line to the result.",
+    "checkRepeat": "A line that only repeats a line before it (in another order, or with the sides turned) does not count as a step. Add the steps that lead from the first line to the result.",
     "checkStart": "The argument starts with the result that the exercise asks for. Start from the expression you are given, and end with the result."
   },
   "de": {
@@ -248,7 +248,7 @@ CTMLocales.add("equiv",
     "checkTooLarge": "Diese Zeile ist zu groß zum Prüfen. Mach sie kürzer oder einfacher und prüfe erneut.",
     "checkUngraded": "Dieses Argument konnte nicht bewertet werden. Prüfe jede Zeile noch einmal.",
     "checkShort": "Ein Argument braucht mindestens zwei Zeilen: den Ausdruck, von dem du ausgehst, und das Ergebnis, mit deinen Schritten dazwischen.",
-    "checkRepeat": "Eine Zeile, die nur die Zeile davor wiederholt (in anderer Reihenfolge oder mit vertauschten Seiten), zählt nicht als Schritt. Füge die Schritte hinzu, die von der ersten Zeile zum Ergebnis führen.",
+    "checkRepeat": "Eine Zeile, die nur eine frühere Zeile wiederholt (in anderer Reihenfolge oder mit vertauschten Seiten), zählt nicht als Schritt. Füge die Schritte hinzu, die von der ersten Zeile zum Ergebnis führen.",
     "checkStart": "Das Argument beginnt mit dem Ergebnis, das die Aufgabe verlangt. Beginne mit dem gegebenen Ausdruck und ende mit dem Ergebnis."
   },
   "nb": {
@@ -368,7 +368,7 @@ CTMLocales.add("equiv",
     "checkTooLarge": "Denne linjen er for stor til å sjekkes. Gjør den kortere eller enklere og sjekk på nytt.",
     "checkUngraded": "Dette argumentet kunne ikke vurderes. Sjekk hver linje på nytt.",
     "checkShort": "Et argument trenger minst to linjer: uttrykket du starter med og resultatet, med stegene dine imellom.",
-    "checkRepeat": "En linje som bare gjentar linjen foran (i en annen rekkefølge eller med sidene byttet) teller ikke som et steg. Legg til stegene som fører fra første linje til resultatet.",
+    "checkRepeat": "En linje som bare gjentar en tidligere linje (i en annen rekkefølge eller med sidene byttet) teller ikke som et steg. Legg til stegene som fører fra første linje til resultatet.",
     "checkStart": "Argumentet starter med resultatet oppgaven ber om. Start med uttrykket du får oppgitt, og avslutt med resultatet."
   },
   "nn": {
@@ -488,7 +488,7 @@ CTMLocales.add("equiv",
     "checkTooLarge": "Denne linja er for stor til å sjekkast. Gjer ho kortare eller enklare og sjekk på nytt.",
     "checkUngraded": "Dette argumentet kunne ikkje vurderast. Sjekk kvar linje på nytt.",
     "checkShort": "Eit argument treng minst to linjer: uttrykket du startar med og resultatet, med stega dine imellom.",
-    "checkRepeat": "Ei linje som berre gjentek linja framføre (i ein annan rekkjefølgje eller med sidene bytte) tel ikkje som eit steg. Legg til stega som fører frå første linje til resultatet.",
+    "checkRepeat": "Ei linje som berre gjentek ei tidlegare linje (i ein annan rekkjefølgje eller med sidene bytte) tel ikkje som eit steg. Legg til stega som fører frå første linje til resultatet.",
     "checkStart": "Argumentet startar med resultatet oppgåva ber om. Start med uttrykket du får oppgjeve, og avslutt med resultatet."
   }
 }
