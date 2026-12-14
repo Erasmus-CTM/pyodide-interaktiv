@@ -66,7 +66,7 @@ qpyodideSyncBsTheme();
 let qpyodideExecutionBusy = false;
 
 // Every EditorUnit capable of local-storage autosave registers itself here
-// so the settings gear (qpyodide-feedback.js) can refresh their save-button/
+// so the settings gear (qpyodide-storage-settings.js) can refresh their save-button/
 // autosave-mode UI live, without a page reload, after the reader flips the
 // "autosave to this browser" or "manual save per cell" checkbox.
 const qpyodideStorageUnits = [];
@@ -84,6 +84,8 @@ globalThis.qpyodideRefreshStorageUI = function () {
 // page, so the same reset applies after either one.
 globalThis.qpyodideResetAllStorageUnits = function () {
   qpyodideStorageUnits.forEach((unit) => {
+    unit.feedbackHandle?.reset();
+    unit.invalidateFeedback();
     unit.resetEditorToOriginal();
     unit.updateStorageStatus(false);
   });
@@ -94,13 +96,26 @@ function qpyodideCodeHasInput(code) {
   return /\binput\s*\(/.test(code || "");
 }
 
+// Enabling never runs ahead of the cells' readiness: after a restart, Run
+// waits for the new start (qpyodideCellsReady), like on the first load.
 function qpyodideSetRunButtonsEnabled(enabled) {
   document.querySelectorAll(".qpyodide-button-run").forEach((btn) => {
     // input() cells stay locked as long as input() is unavailable
-    btn.disabled = !enabled ||
+    btn.disabled = !enabled || !globalThis.qpyodideCellsReady || btn.dataset.queued === "1" ||
       (btn.dataset.needsInput === "1" && !globalThis.qpyodideInputAvailable());
   });
 }
+
+// Restarts so far. One start of the worker runs the startup cells once; a
+// restart stops a startup run that is still going (the new start runs them
+// again, setup cells first).
+let qpyodideRuntimeEpoch = 0;
+// The runs clicked during a startup phase, in click order (runCode).
+let qpyodideQueuedRuns = Promise.resolve();
+window.addEventListener("qpyodide-runtime-restart", () => { qpyodideRuntimeEpoch++; globalThis.qpyodideStartupPhaseDone = false; });
+// True once the current start's startup phase (setup, output and autorun
+// cells) is over; event "qpyodide-startup-done". For tools and tests.
+globalThis.qpyodideStartupPhaseDone = false;
 
 /**
  * Runs Python code in the Pyodide worker.
@@ -116,9 +131,24 @@ function qpyodideSetRunButtonsEnabled(enabled) {
  *   images     – the remaining matplotlib figures as base64 PNGs,
  *   pickles    – the same figures as base64 pickle (empty without wantPickle)
  */
-async function qpyodideExecutePython(code, wantPickle) {
+async function qpyodideExecutePython(code, wantPickle, handlers) {
   const pyodide = await qpyodideReady;
-  const result = await pyodide.runCell(code, wantPickle);
+  // This extension's cells run once the extra packages are there (D2), or
+  // without them when they failed; they wait here, before the worker's
+  // queue, so the queue never waits for them. A restart ends the wait: its
+  // error is the run's outcome, as for a call the restart rejects.
+  try {
+    await pyodide.whenSetup;
+  } catch (err) {
+    if (err && err.restarted) throw err;
+  }
+  const result = await MathExerciseRuntime.transaction(pyodide,
+    async () => {
+      await pyodide.prepareCell(code);
+      handlers?.onRunning?.();
+      return pyodide.runCell(code, globalThis.qpyodideExamOutput ? false : wantPickle,
+        globalThis.qpyodideExamOutput === true);
+    }, handlers);
   result.text = result.entries.map((entry) => entry.message).join("\n");
   return result;
 }
@@ -199,7 +229,7 @@ function qpyodideRenderPlots(targetDiv, result, options) {
   const pickles = result.pickles || [];
   if (images.length === 0) return;
   if (result.html) return;
-  if (!globalThis.qpyodideCanvasWanted?.(options)) return;
+  if (globalThis.qpyodideExamOutput || !globalThis.qpyodideCanvasWanted?.(options)) return;
 
   if (pickles.length !== images.length || pickles.some((p) => !p)) {
     // At least one figure couldn't be pickled -> stick with the image,
@@ -221,6 +251,10 @@ function qpyodideRenderPlots(targetDiv, result, options) {
  * already be attached to the document for this.
  */
 async function qpyodideRenderHtmlOutput(targetDiv, html) {
+  if (globalThis.qpyodideExamOutput) {
+    const pre = document.createElement('pre'); pre.textContent = html;
+    targetDiv.appendChild(pre); return;
+  }
   const wrapper = document.createElement("div");
   wrapper.className = "qpyodide-html-output";
   targetDiv.appendChild(wrapper);
@@ -252,6 +286,27 @@ async function qpyodideRenderHtmlOutput(targetDiv, html) {
 // EditorUnit – a Monaco editor with toolbar and output areas
 // ---------------------------------------------------------------------------
 
+function qpyodidePlotDownloads(host, images, label) {
+  host.innerHTML = "";
+  host.classList.toggle("has-content", !!images?.length);
+  const ui = CTMLocales.table("ui", globalThis.qpyodideLang || "en");
+  (images || []).forEach((png, i) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "btn btn-light btn-sm qpyodide-download-plot";
+    button.textContent = ui.downloadPlot + " — " + ui.figureLabel(i + 1);
+    button.setAttribute("aria-label", button.textContent + " (" + label + ")");
+    button.onclick = () => {
+      const link = document.createElement("a");
+      link.href = "data:image/png;base64," + png; link.download = "figure-" + (i + 1) + ".png";
+      document.body.appendChild(link); link.click(); link.remove();
+    };
+    host.appendChild(button);
+  });
+}
+
+// Set only while the page mounts its collected cells, including restored extras.
+globalThis.qpyodideBuildingInitialUI = false;
+
 class EditorUnit {
   /**
    * @param {Object} config
@@ -268,25 +323,19 @@ class EditorUnit {
     this.editor = null;
     this.isReadOnly = options["read-only"] === "true";
     this.lastRunCode = null;   // code state of the last run
-    this.lastOutput = null;    // text output of the last run (for the feedback cache)
+    this.lastOutput = null;    // retained execution result for existing callers
+    this.lastPlotImages = [];
+    this.feedbackRevision = 0;
+    this.outputRevision = 0;
+    this.feedbackEvidence = null;
+    this.feedbackHandle = null;
 
-    // Local-storage autosave: whether this cell could EVER use storage at
-    // all -- editable, and not permanently opted out via the course
-    // author's own `#| local-storage: false`. This is fixed for the cell's
-    // lifetime and gates whether any storage DOM/listeners get built at
-    // all. It's deliberately independent of the document default, the
-    // reader's device-wide toggle, and manual-save mode -- those can all
-    // change live (see cellEnabled()/isManualMode(), always re-read fresh,
-    // never cached) without needing a page reload; see refreshStorageUI().
+    // Saving policy/debounce belongs to CTMStore; the component owns only
+    // editor lifecycle and the old qpyodide key adapter.
     this.storageCapable = !this.isReadOnly && !!globalThis.qpyodideStorage &&
-      this.options["local-storage"] !== "false";
-    // Restoring previously saved code is NOT gated by whether saving is
-    // CURRENTLY allowed (doc default / reader toggle can be off right now)
-    // -- if something was saved while it WAS allowed, it must still show up
-    // here; otherwise turning the reader toggle off would look like it
-    // silently deleted the student's own code.
-    this.savedCode = this.storageCapable ? globalThis.qpyodideStorage.load(this.uid) : null;
-    this.saveTimer = null;
+      options["ctm-store-save"] !== false && options["ctm-store-save"] !== "false";
+    this.savedCode = null;
+    this.suppressStorageChanges = false;
 
     this.buildDom();
     this.initMonaco();
@@ -315,7 +364,7 @@ class EditorUnit {
     this.runButton.type = "button";
     this.runButton.id = `qpyodide-button-run-${uid}`;
     this.runButton.title = QP_L.runTitle;
-    if (globalThis.mainPyodide) {
+    if (globalThis.qpyodideCellsReady) {
       this.runButton.innerHTML = QP_L.runLabel;
       this.runButton.disabled = false;
     } else {
@@ -383,7 +432,14 @@ class EditorUnit {
     this.copyButton.type = "button";
     this.copyButton.id = `qpyodide-button-copy-${uid}`;
     this.copyButton.title = QP_L.copyTitle;
-    this.copyButton.innerHTML = '<i class="fa-regular fa-copy"></i>';
+    this.copyButton.textContent = QP_L.copyTitle;
+    this.copyButton.setAttribute("aria-label", QP_L.copyTitle + " (" + (this.options.label || uid) + ")");
+    this.copyOutputButton = document.createElement("button");
+    this.copyOutputButton.type = "button";
+    this.copyOutputButton.className = "btn btn-light btn-xs qpyodide-button qpyodide-button-copy-output";
+    this.copyOutputButton.textContent = CTMLocales.table("ui", qpyodideLang).copyOutput;
+    this.copyOutputButton.setAttribute("aria-label", this.copyOutputButton.textContent + " (" + (this.options.label || uid) + ")");
+    rightButtonsDiv.appendChild(this.copyOutputButton);
     rightButtonsDiv.appendChild(this.copyButton);
 
     // Feedback button (only when the feature is enabled and the cell is editable)
@@ -395,7 +451,7 @@ class EditorUnit {
       this.feedbackButton.id = `qpyodide-button-feedback-${uid}`;
       this.feedbackButton.title = QP_L.feedbackTitle;
       this.feedbackButton.innerHTML = QP_L.feedbackLabel;
-      this.feedbackButton.disabled = !globalThis.mainPyodide;
+      this.feedbackButton.disabled = false;
       rightButtonsDiv.appendChild(this.feedbackButton);
     }
 
@@ -445,6 +501,8 @@ class EditorUnit {
     this.hostDiv.appendChild(this.inputHintDiv);
     this.hostDiv.appendChild(consoleAreaDiv);
     this.hostDiv.appendChild(this.outputGraphDiv);
+    this.plotDownloadsDiv = document.createElement("div");
+    this.hostDiv.appendChild(this.plotDownloadsDiv);
 
     // First gate check based on the initial code (the editor doesn't exist
     // yet; getCode() falls back to this.code).
@@ -494,7 +552,8 @@ class EditorUnit {
     const stored = globalThis.qpyodideStorage.load(this.uid);
     const live = this.editor ? this.editor.getValue() : stored;
     const original = this.code;
-    const meaningfullySaved = stored !== null && stored !== original && live !== original;
+    const hasStoredCode = stored !== null && stored !== original;
+    const meaningfullySaved = hasStoredCode && live === stored;
     const savableNow = !meaningfullySaved && globalThis.qpyodideStorage.cellEnabled(this.options);
     const visible = meaningfullySaved || savableNow;
     this.storageStatusLabel.hidden = !visible;
@@ -504,7 +563,7 @@ class EditorUnit {
     this.storageStatusLabel.textContent = meaningfullySaved
       ? (justRestored ? QP_L.storageRestoredStatus : QP_L.storageSavedStatus)
       : (savableNow ? QP_L.storageSavableStatus : "");
-    if (this.clearSavedButton) this.clearSavedButton.hidden = !meaningfullySaved;
+    if (this.clearSavedButton) this.clearSavedButton.hidden = !hasStoredCode;
     // Tracks whether the label is currently showing "Restored" specifically
     // -- onFirstEditAfterRestore() below watches this to flip it to
     // "Saved" the moment the restored text gets overwritten, since
@@ -516,10 +575,9 @@ class EditorUnit {
   /** Called on every editor content change. The "Restored" status only
    *  ever describes the code exactly as it was loaded from storage; once
    *  the student changes so much as one character, it stops being
-   *  accurate and must switch to the generic "Saved" wording right away --
-   *  independent of whether an actual write has happened yet (autosave is
-   *  debounced, and manual-save mode may not write until much later). The
-   *  underlying saved copy is untouched either way; only the label. */
+   *  accurate. Show the saving-enabled marker until the live text matches
+   *  an acknowledged stored value; a queued autosave is not an acknowledgement.
+   *  The underlying saved copy is untouched. */
   onFirstEditAfterRestore() {
     if (!this.showingRestored) return;
     this.updateStorageStatus(false);
@@ -536,20 +594,14 @@ class EditorUnit {
    *  right back on the next keystroke, silently undoing the deletion. */
   resetEditorToOriginal() {
     if (this.editor) {
-      this.editor.setValue(this.editor.__qpyodideinitialCode);
-      // setValue() above fires onDidChangeModelContent synchronously, which
-      // includes scheduleSave() -- left alone, that would debounce-save the
-      // (unchanged) original code right back ~500ms later, silently
-      // reviving the "Saved"/🗑 UI on a cell nothing actually changed in.
-      // Both callers (Reset button, "delete all local saves") already
-      // handle storage themselves right after this returns, so that
-      // scheduled write must never be allowed to fire.
-      clearTimeout(this.saveTimer);
-      this.saveTimer = null;
+      this.suppressStorageChanges = true;
+      try { this.editor.setValue(this.editor.__qpyodideinitialCode); }
+      finally { this.suppressStorageChanges = false; }
     }
     this.lastRunCode = null;
     this.lastOutput = null;
-    [this.outputCodeDiv, this.outputFeedbackDiv, this.outputGraphDiv].forEach((div) => {
+    this.lastPlotImages = [];
+    [this.outputCodeDiv, this.outputFeedbackDiv, this.outputGraphDiv, this.plotDownloadsDiv].forEach((div) => {
       if (div.classList.contains("has-content")) {
         div.innerHTML = "";
         div.classList.remove("has-content");
@@ -582,106 +634,106 @@ class EditorUnit {
    *  never fires at all in manual-save mode -- there, only the Save button
    *  (see wireButtons()) writes. */
   scheduleSave() {
-    if (!this.storageCapable) return;
-    if (globalThis.qpyodideStorage.isManualMode()) return;
-    clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => {
-      if (!globalThis.qpyodideStorage.cellEnabled(this.options)) return;
-      globalThis.qpyodideStorage.save(this.uid, this.getCode());
-      this.updateStorageStatus(false);
-    }, 500);
+    if (this.suppressStorageChanges || !this.storageCapable) return;
+    globalThis.qpyodideStorage.changed(this.uid);
+    this.updateStorageStatus(false);
   }
 
   /** Creates the Monaco editor (height, EOL, keyboard shortcuts). */
   initMonaco() {
     const thiz = this;
 
-    require(["vs/editor/editor.main"], function () {
-      thiz.editor = monaco.editor.create(thiz.editorDiv, {
-        // Restored, saved code (if any) takes the editor's initial value --
-        // the original course code stays available via __qpyodideinitialCode
-        // below for the Reset button. Never auto-run either way.
-        value: thiz.savedCode != null ? thiz.savedCode : thiz.code,
-        language: "python",
-        theme: qpyodideMonacoTheme(),
-        automaticLayout: true,           // Works wonderfully with RevealJS
-        scrollBeyondLastLine: false,
-        minimap: { enabled: false },
-        fontSize: "17.5pt",              // Bootstrap is 1 rem
-        renderLineHighlight: "none",     // Disable current line highlighting
-        hideCursorInOverviewRuler: true, // Remove cursor indicator in scroll bar
-        readOnly: thiz.isReadOnly
-      });
-
-      // Store metadata on the editor (e.g. for other extensions)
-      thiz.editor.__qpyodideCounter = thiz.uid;
-      thiz.editor.__qpyodideEditorId = `qpyodide-editor-${thiz.uid}`;
-      thiz.editor.__qpyodideinitialCode = thiz.code;
-      thiz.editor.__qpyodideOptions = thiz.options;
-
-      // Set at the model level the preferred end of line (EOL) character to LF.
-      // This prevents `\r\n` from being given to the Pyodide engine on Windows.
-      // See details in: https://github.com/coatless/quarto-Pyodide/issues/94
-      const model = thiz.editor.getModel();
-      model.setEOL(monaco.editor.EndOfLineSequence.LF);
-
-      // Dynamically adjust editor height to fit the content
-      const updateHeight = () => {
-        const contentHeight = thiz.editor.getContentHeight();
-        thiz.editorDiv.style.height = `${contentHeight}px`;
-        thiz.editor.layout();
-      };
-
-      const isEmptyCodeText = (selected) =>
-        (selected === null || selected === undefined || selected === "");
-
-      // Keyboard shortcuts must be re-registered per editor on focus change
-      // (Monaco regression since 0.32.0):
-      // https://github.com/microsoft/monaco-editor/issues/2947
-      const addPyodideKeyboardShortCutCommands = () => {
-        // Shift+Enter: run the entire cell content
-        thiz.editor.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => {
-          thiz.runCode(thiz.editor.getValue());
+    const initialUI = new Promise((resolve, reject) => {
+      require(["vs/editor/editor.main"], function () {
+        try {
+        globalThis.MathExerciseRuntime.prepareMonacoClipboard();
+        thiz.editor = monaco.editor.create(thiz.editorDiv, {
+          // Restored, saved code (if any) takes the editor's initial value --
+          // the original course code stays available via __qpyodideinitialCode
+          // below for the Reset button. Never auto-run either way.
+          value: thiz.savedCode != null ? thiz.savedCode : thiz.code,
+          language: "python",
+          theme: qpyodideMonacoTheme(),
+          automaticLayout: false,
+          scrollBeyondLastLine: false,
+          minimap: { enabled: false },
+          fontSize: "17.5pt",              // Bootstrap is 1 rem
+          renderLineHighlight: "none",     // Disable current line highlighting
+          hideCursorInOverviewRuler: true, // Remove cursor indicator in scroll bar
+          readOnly: thiz.isReadOnly
         });
-
-        // Ctrl/Cmd+Enter: run the selection (or the current line)
-        thiz.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-          const selectedText = thiz.editor.getModel()
-            .getValueInRange(thiz.editor.getSelection());
-
-          if (isEmptyCodeText(selectedText)) {
-            const currentPosition = thiz.editor.getPosition();
-            const currentLine = thiz.editor.getModel()
-              .getLineContent(currentPosition.lineNumber);
-
-            const newPosition = new monaco.Position(currentPosition.lineNumber + 1, 1);
-            if (newPosition.lineNumber > thiz.editor.getModel().getLineCount()) {
-              thiz.editor.executeEdits("addNewLine", [{
-                range: new monaco.Range(newPosition.lineNumber, 1, newPosition.lineNumber, 1),
-                text: "\n",
-                forceMoveMarkers: true,
-              }]);
+  
+        // Store metadata on the editor (e.g. for other extensions)
+        thiz.editor.__qpyodideCounter = thiz.uid;
+        thiz.editor.__qpyodideEditorId = `qpyodide-editor-${thiz.uid}`;
+        thiz.editor.__qpyodideinitialCode = thiz.code;
+        thiz.editor.__qpyodideOptions = thiz.options;
+  
+        // Set at the model level the preferred end of line (EOL) character to LF.
+        // This prevents `\r\n` from being given to the Pyodide engine on Windows.
+        // See details in: https://github.com/coatless/quarto-Pyodide/issues/94
+        const model = thiz.editor.getModel();
+        model.setEOL(monaco.editor.EndOfLineSequence.LF);
+  
+        const isEmptyCodeText = (selected) =>
+          (selected === null || selected === undefined || selected === "");
+  
+        // Keyboard shortcuts must be re-registered per editor on focus change
+        // (Monaco regression since 0.32.0):
+        // https://github.com/microsoft/monaco-editor/issues/2947
+        // addCommand registers a page-wide keybinding; the context key limits it
+        // to this extension's editors, so other Monaco editors on the page (for
+        // example py-exercise) keep their own keys.
+        const shortcutContext = typeof thiz.editor.createContextKey === 'function'
+          ? (thiz.editor.createContextKey('qpyodideCellEditor', true), 'qpyodideCellEditor') : undefined;
+        const addPyodideKeyboardShortCutCommands = () => {
+          // Shift+Enter: run the entire cell content
+          thiz.editor.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => {
+            thiz.runCode(thiz.editor.getValue());
+          }, shortcutContext);
+  
+          // Ctrl/Cmd+Enter: run the selection (or the current line)
+          thiz.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+            const selectedText = thiz.editor.getModel()
+              .getValueInRange(thiz.editor.getSelection());
+  
+            if (isEmptyCodeText(selectedText)) {
+              const currentPosition = thiz.editor.getPosition();
+              const currentLine = thiz.editor.getModel()
+                .getLineContent(currentPosition.lineNumber);
+  
+              const newPosition = new monaco.Position(currentPosition.lineNumber + 1, 1);
+              if (newPosition.lineNumber > thiz.editor.getModel().getLineCount()) {
+                thiz.editor.executeEdits("addNewLine", [{
+                  range: new monaco.Range(newPosition.lineNumber, 1, newPosition.lineNumber, 1),
+                  text: "\n",
+                  forceMoveMarkers: true,
+                }]);
+              }
+  
+              thiz.runCode(currentLine);
+              thiz.editor.setPosition(newPosition);
+            } else {
+              thiz.runCode(selectedText);
             }
-
-            thiz.runCode(currentLine);
-            thiz.editor.setPosition(newPosition);
-          } else {
-            thiz.runCode(selectedText);
-          }
-        });
-      };
-
-      thiz.editor.onDidFocusEditorText(addPyodideKeyboardShortCutCommands);
-      thiz.editor.onDidContentSizeChange(updateHeight);
-      // Code changes can add/remove input() -> re-evaluate the gate
-      thiz.editor.onDidChangeModelContent(() => thiz.updateInputGate());
-      // Autosave to localStorage (debounced), only for opted-in cells
-      thiz.editor.onDidChangeModelContent(() => thiz.scheduleSave());
-      // "Restored" must stop describing the content the instant it's edited
-      thiz.editor.onDidChangeModelContent(() => thiz.onFirstEditAfterRestore());
-      updateHeight();
-      thiz.updateInputGate();
+          }, shortcutContext);
+        };
+  
+        thiz.editor.onDidFocusEditorText(addPyodideKeyboardShortCutCommands);
+        // Code changes can add/remove input() -> re-evaluate the gate
+        thiz.editor.onDidChangeModelContent(() => { thiz.invalidateFeedback({preserveRunOutput: true}); thiz.updateInputGate(); });
+        // Autosave to localStorage (debounced), only for opted-in cells
+        thiz.editor.onDidChangeModelContent(() => thiz.scheduleSave());
+        // "Restored" must stop describing the content the instant it's edited
+        thiz.editor.onDidChangeModelContent(() => thiz.onFirstEditAfterRestore());
+        window.CTMLayout.fitEditor(thiz.editor, thiz.editorDiv);
+        thiz.updateInputGate();
+        thiz.ctmStoreHandle = globalThis.qpyodideStorage?.attach(thiz);
+        resolve();
+        } catch (error) { reject(error); }
+      }, reject);
     });
+    if (globalThis.qpyodideBuildingInitialUI) globalThis.MathExerciseRuntime.trackInitialUI(initialUI);
   }
 
   /** Wires up button clicks (Run/Reset/Copy/Feedback). */
@@ -690,9 +742,8 @@ class EditorUnit {
 
     this.runButton.onclick = () => thiz.runCode(thiz.getCode());
 
-    this.copyButton.onclick = () => {
-      navigator.clipboard.writeText(thiz.getCode() || "");
-    };
+    this.copyButton.onclick = () => CTMCopy.text(thiz.getCode() || "", {label: this.copyButton.getAttribute("aria-label")});
+    this.copyOutputButton.onclick = () => CTMCopy.text(thiz.outputCodeDiv.innerText || thiz.outputCodeDiv.textContent || "", {label: this.copyOutputButton.getAttribute("aria-label")});
 
     this.resetButton.onclick = () => {
       if (thiz.editor) {
@@ -703,6 +754,8 @@ class EditorUnit {
           return;
         }
       }
+      thiz.feedbackHandle?.reset();
+      thiz.invalidateFeedback();
       thiz.resetEditorToOriginal();
       if (thiz.storageCapable) {
         globalThis.qpyodideStorage.clear(thiz.uid);
@@ -725,28 +778,45 @@ class EditorUnit {
     // computer, without losing the in-progress edit view).
     if (this.clearSavedButton) {
       this.clearSavedButton.onclick = () => {
-        globalThis.qpyodideStorage.clear(thiz.uid);
+        globalThis.qpyodideStorage.clear(thiz.uid, {keepCode: true});
         thiz.updateStorageStatus(false);
       };
     }
 
     // AI feedback: all of its logic lives in qpyodide-feedback.js
     if (this.feedbackButton) {
-      qpyodideFeedback.attach({
+      this.feedbackHandle = qpyodideFeedback.attach({
         uid: this.uid,
         feedbackButton: this.feedbackButton,
         feedbackDiv: this.outputFeedbackDiv,
         getCode: () => thiz.getCode(),
-        runForOutput: () => thiz.runForOutput()
+        options: this.options,
+        getEvidence: () => thiz.getFeedbackEvidence(),
+        getRevision: () => thiz.feedbackRevision
       });
     }
 
     // Keep the input() gate current: on state changes (input() checked/enabled)
-    // and once as soon as the Pyodide runtime is ready.
+    // and as soon as this extension's cells may run.
+    window.addEventListener("qpyodide-runtime-restart", () => thiz.invalidateFeedback({preserveRunOutput: true}));
     window.addEventListener("qpyodide-input-state", () => thiz.updateInputGate());
-    if (globalThis.qpyodideReady) {
-      globalThis.qpyodideReady.then(() => thiz.updateInputGate()).catch(() => {});
-    }
+    window.addEventListener("qpyodide-cells-ready", () => thiz.updateInputGate());
+    if (globalThis.qpyodideCellsReady) thiz.updateInputGate();
+  }
+
+  invalidateFeedback({preserveRunOutput = false} = {}) {
+    this.feedbackRevision++;
+    if (!preserveRunOutput) this.outputRevision++;
+    this.lastRunCode = null;
+    this.lastOutput = null;
+    this.feedbackEvidence = null;
+    this.feedbackHandle?.cancel({clearOutput: true});
+  }
+
+  getFeedbackEvidence() {
+    const cached = this.feedbackEvidence;
+    return cached && cached.revision === this.feedbackRevision && cached.code === this.getCode()
+      ? cached.evidence.map(item => ({...item})) : [];
   }
 
   /** Gets the editor's current code (fallback: initial code). */
@@ -776,9 +846,9 @@ class EditorUnit {
 
     const blocked = needsInput && !available;
 
-    // Only touch the Run button when Python is ready and nothing is
+    // Only touch the Run button when the cells may run and nothing is
     // currently running – otherwise we'd overwrite the loading or stop state.
-    if (globalThis.mainPyodide && !qpyodideExecutionBusy) {
+    if (globalThis.qpyodideCellsReady && !qpyodideExecutionBusy) {
       this.runButton.disabled = blocked;
       this.runButton.title = blocked
         ? QP_L.runTitleBlocked
@@ -809,8 +879,44 @@ class EditorUnit {
    * restart) – the page stays fully usable throughout.
    * @returns {Promise<string>} the interpreter's text output
    */
-  async runCode(code) {
+  async runCode(code, { queued = false } = {}) {
     if (qpyodideExecutionBusy) return "";
+    // A run clicked during this start's startup phase waits for it: setup
+    // and output cells run outside the Run lock, and a cell that uses their
+    // names would fail before them (Run is enabled when the cells may run,
+    // and the startup phase starts then). Runs clicked meanwhile run after
+    // it, one by one, in click order; each button says it is waiting.
+    const epoch = qpyodideRuntimeEpoch;
+    const starting = queued ? null : globalThis.qpyodideCellContainer?.starting(epoch);
+    if (starting) {
+      if (this.runButton.dataset.queued === "1") return "";
+      const label = this.runButton.innerHTML;
+      this.runButton.innerHTML = QP_L.runLoading;
+      this.runButton.dataset.queued = "1";
+      this.runButton.disabled = true;
+      const previous = qpyodideQueuedRuns;
+      let release;
+      qpyodideQueuedRuns = new Promise((resolve) => { release = resolve; });
+      try {
+        await starting;
+        await previous;
+        this.runButton.innerHTML = label;
+        delete this.runButton.dataset.queued;
+        // A restart meanwhile: the new start runs its startup cells first.
+        if (epoch !== qpyodideRuntimeEpoch) {
+          qpyodideSetRunButtonsEnabled(!qpyodideExecutionBusy);
+          return "";
+        }
+        return await this.runCode(code, { queued: true });
+      } finally {
+        release();
+      }
+    }
+    this.feedbackHandle?.reset('run');
+    this.invalidateFeedback();
+    const revision = this.feedbackRevision;
+    const outputRevision = this.outputRevision;
+    let evidence = [];
     qpyodideExecutionBusy = true;
     qpyodideSetRunButtonsEnabled(false);
 
@@ -824,14 +930,16 @@ class EditorUnit {
     this.outputCodeDiv.classList.add("has-content");
 
     // Streamed stdout/stderr: each line appears immediately in the terminal
-    proxy.onStream = (text, type) => {
-      const line = document.createElement("code");
-      line.className = type === "stderr"
+    const onStream = (text, type) => {
+      const className = type === "stderr"
         ? "qpyodide-output-code-stderr"
         : "qpyodide-output-code-stdout";
-      line.textContent = text;
-      terminalDiv.appendChild(line);
-      terminalDiv.appendChild(document.createTextNode("\n"));
+      let line = terminalDiv.lastChild;
+      if (!line || line.nodeType !== 1 || line.className !== className) {
+        line = document.createElement("code"); line.className = className;
+        terminalDiv.appendChild(line);
+      }
+      line.appendChild(document.createTextNode(text + "\n"));
     };
 
     // Python input(): insert an input field inline into the terminal and
@@ -840,7 +948,7 @@ class EditorUnit {
     // from Python), since Pyodide only flushes stdout on complete lines
     // (with \n) – input() prompts without \n would otherwise never reach
     // the main thread.
-    proxy.onInputRequired = (prompt) => {
+    const onInputRequired = (prompt) => {
       const row = document.createElement("div");
       row.className = "qpyodide-input-row";
 
@@ -863,6 +971,12 @@ class EditorUnit {
       inp.addEventListener("keydown", (e) => {
         if (e.key !== "Enter") return;
         const val = inp.value;
+        try { proxy.provideInput(val); } catch (error) {
+          inp.setCustomValidity(CTMLocales.table("common", globalThis.qpyodideLang || "en").inputTooLong || String(error.message || error));
+          inp.reportValidity();
+          return;
+        }
+        inp.setCustomValidity("");
         // Replace the input field with the echo (the prompt label stays)
         const echo = document.createElement("code");
         echo.className = "qpyodide-output-code-stdout qpyodide-input-echo";
@@ -870,10 +984,19 @@ class EditorUnit {
         inp.replaceWith(echo);
         terminalDiv.appendChild(document.createTextNode("\n"));
         // Hand the value to the worker (wakes Atomics.wait in stdin())
-        proxy.provideInput(val);
       });
     };
 
+    const common = CTMLocales.table("common", globalThis.qpyodideLang || "en");
+    let cancelSlow = () => {}, slowNote = null;
+    const onRunning = () => {
+      cancelSlow = MathExerciseRuntime.whenSlow((globalThis.qpyodideStopAfter || 20) * 1000, () => {
+        slowNote = document.createElement("div");
+        slowNote.setAttribute("role", "status");
+        slowNote.textContent = common.pythonSlow;
+        terminalDiv.appendChild(slowNote);
+      }, {runtime: proxy});
+    };
     // Turn the Run button into a Stop button
     const runButtonHtml = this.runButton.innerHTML;
     this.runButton.innerHTML = QP_L.stopLabel;
@@ -889,24 +1012,28 @@ class EditorUnit {
         aborted.textContent = QP_L.aborted;
         row.replaceChildren(aborted);
       });
-      if (proxy.interruptBuffer) {
-        proxy.interrupt();
-      } else {
-        proxy.restart(QP_L.abortedRestart);
-      }
+      MathExerciseRuntime.stop(common.stopped);
+
     };
 
     let text = "";
     try {
       const result = await qpyodideExecutePython(
-        code, globalThis.qpyodideCanvasWanted?.(this.options)
+        code, globalThis.qpyodideCanvasWanted?.(this.options), {onStream, onInputRequired, onRunning}
       );
       text = result.text;
+      if (outputRevision !== this.outputRevision) return text;
+      const stdout = result.entries.filter(entry => entry.type === 'stdout').map(entry => entry.message).join('\n');
+      const hasError = result.entries.some(entry => entry.type === 'stderr');
+      evidence = [{label: 'Prior execution', text: hasError ? 'The run reported an error. Raw error details are omitted.' : 'The run completed.'}];
+      if (stdout) evidence.push({label: 'Learner stdout', text: stdout.length > 8000 ? stdout.slice(0, 8000) + '\n[Output truncated]' : stdout});
 
       // Append HTML return value (e.g. animation) and graphics
       if (result.html) qpyodideRenderHtmlOutput(this.outputCodeDiv, result.html);
       this.outputGraphDiv.innerHTML = "";
       qpyodideRenderPlots(this.outputGraphDiv, result, this.options);
+      this.lastPlotImages = result.images || [];
+      qpyodidePlotDownloads(this.plotDownloadsDiv, this.lastPlotImages, this.options.label || this.uid);
 
       // Terminal empty + no HTML → remove has-content (don't waste space)
       if (!terminalDiv.hasChildNodes() && !result.html) {
@@ -914,24 +1041,31 @@ class EditorUnit {
       }
     } catch (err) {
       // Hard abort (worker restart) or worker crash
-      text = String((err && err.message) || err);
+      evidence = [];
+      if (outputRevision !== this.outputRevision) return '';
+      text = err?.restarted ? QP_L.abortedRestart : err?.cancelled ? common.stopped : String((err && err.message) || err);
       terminalDiv.querySelectorAll(".qpyodide-input-row").forEach((r) => r.remove());
       const errCode = document.createElement("code");
       errCode.className = "qpyodide-output-code-stderr";
       errCode.textContent = text;
       terminalDiv.appendChild(errCode);
     } finally {
+      cancelSlow(); slowNote?.remove();
       proxy.onStream = null;
       proxy.onInputRequired = null;
       proxy.clearInterrupt();
-      this.runButton.innerHTML = runButtonHtml;
+      // After a restart the cells wait for the new start (qpyodideCellsReady).
+      this.runButton.innerHTML = globalThis.qpyodideCellsReady ? runButtonHtml : QP_L.runLoading;
       this.runButton.title = QP_L.runTitle;
       this.runButton.onclick = () => this.runCode(this.getCode());
       qpyodideExecutionBusy = false;
       qpyodideSetRunButtonsEnabled(true);
     }
-    this.lastRunCode = code;
-    this.lastOutput  = text;
+    if (revision === this.feedbackRevision && code === this.getCode()) {
+      this.lastRunCode = code;
+      this.lastOutput = text;
+      this.feedbackEvidence = {code, revision, evidence};
+    }
     return text;
   }
 
@@ -1129,19 +1263,21 @@ class InteractiveCell extends BaseCell {
     }
 
     function addExtraCodeBlock() {
+      if (thiz.extraUnit) return thiz.extraUnit;
       const extraHost = document.createElement("div");
       extraHost.className = "qpyodide-extra-codeblock";
       details.appendChild(extraHost);
 
       const extraOptions = { ...thiz.options, "read-only": "false", "autorun": "" };
-      thiz.units.push(new EditorUnit({
+      thiz.extraUnit = new EditorUnit({
         uid: extraUid,
-        code: "",   // the extra block's "original" is always empty
-        options: extraOptions,
+        code: "",
+        options: {...extraOptions, "ctm-store-save": thiz.options["ctm-extra-save"]},
         hostDiv: extraHost
-      }));
-
+      });
+      thiz.units.push(thiz.extraUnit);
       addCodeBlockButton.disabled = true;
+      return thiz.extraUnit;
     }
 
     addCodeBlockButton.onclick = addExtraCodeBlock;
@@ -1153,10 +1289,7 @@ class InteractiveCell extends BaseCell {
     // by the same condition EditorUnit itself uses for storageCapable, so
     // a cell later opted out via `#| local-storage: false` never grows a
     // phantom empty block just because an old save still exists for it.
-    if (parentIdentity && this.options["local-storage"] !== "false" &&
-        storage.hasSaved(extraUid)) {
-      addExtraCodeBlock();
-    }
+    if (parentIdentity) storage.prepareExtra(extraUid, addExtraCodeBlock);
 
     mainDiv.appendChild(details);
     this.insertionLocation.appendChild(mainDiv);
@@ -1165,7 +1298,7 @@ class InteractiveCell extends BaseCell {
   /** autorun option: run the code once after Pyodide has started. */
   async runStartup() {
     if (this.options.autorun === "true") {
-      await this.primaryUnit.runCode(this.code);
+      await this.primaryUnit.runCode(this.code, { queued: true });
     }
   }
 }
@@ -1209,7 +1342,16 @@ class OutputCell extends BaseCell {
     this.outputGraphDiv.className = "qpyodide-output-graph-area";
     mainDiv.appendChild(this.outputGraphDiv);
 
+    this.plotDownloadsDiv = document.createElement("div");
+    mainDiv.appendChild(this.plotDownloadsDiv);
+    const copyOutput = document.createElement("button");
+    copyOutput.type = "button"; copyOutput.className = "btn btn-light btn-sm qpyodide-button-copy-output";
+    copyOutput.textContent = CTMLocales.table("ui", globalThis.qpyodideLang || "en").copyOutput;
+    copyOutput.setAttribute("aria-label", copyOutput.textContent + " (" + (this.options.label || this.id) + ")");
+    copyOutput.onclick = () => CTMCopy.text(this.outputCodeDiv.innerText || this.outputCodeDiv.textContent || "", {label: copyOutput.getAttribute("aria-label")});
+    mainDiv.appendChild(copyOutput);
     this.insertionLocation.appendChild(mainDiv);
+    this.ctmStoreHandle = globalThis.qpyodideStorage?.attachOutput(this, mainDiv);
   }
 
   // Idempotent: runs again after a hard worker restart without
@@ -1230,6 +1372,8 @@ class OutputCell extends BaseCell {
     this.outputCodeDiv.classList.toggle("has-content", hasText || !!result.html);
 
     qpyodideRenderPlots(this.outputGraphDiv, result, this.options);
+    this.lastPlotImages = result.images || [];
+    qpyodidePlotDownloads(this.plotDownloadsDiv, this.lastPlotImages, this.options.label || this.id);
   }
 }
 
@@ -1261,20 +1405,50 @@ class CellContainer {
 
   /**
    * Startup phase after Pyodide boots: first all setup cells, then
-   * output cells, finally interactive cells with autorun.
+   * output cells, finally interactive cells with autorun. Once per start of
+   * the worker; a restart stops it (the new start runs it from the top).
    */
   async runStartupCells() {
+    const epoch = qpyodideRuntimeEpoch;
+    if (this.startupEpoch === epoch) return this.startup;
+    this.startupEpoch = epoch;
     const order = { setup: 0, output: 1, interactive: 2 };
     const sorted = this.cells.slice().sort((a, b) =>
       (order[a.options.context] ?? 2) - (order[b.options.context] ?? 2)
     );
-    for (const cell of sorted) {
+    // Until the startup phase is over, starting(epoch) is a promise that a
+    // clicked run waits for (runCode).
+    let started;
+    this.phase = { epoch, promise: new Promise((resolve) => { started = resolve; }), done: false };
+    const phase = this.phase;
+    const finishPreparing = () => { phase.done = true; started(); };
+    this.startup = (async () => {
       try {
-        await cell.runStartup();
-      } catch (err) {
-        console.error(`qpyodide: startup phase of cell ${cell.id} failed`, err);
+        for (const cell of sorted) {
+          if (epoch !== qpyodideRuntimeEpoch) return;
+          try {
+            await cell.runStartup();
+          } catch (err) {
+            // A restart ends this run; the new start runs the cells again.
+            if (err && err.restarted) return;
+            console.error(`qpyodide: startup phase of cell ${cell.id} failed`, err);
+          }
+        }
+      } finally {
+        finishPreparing();
+        if (epoch === qpyodideRuntimeEpoch) {
+          globalThis.qpyodideStartupPhaseDone = true;
+          window.dispatchEvent(new Event("qpyodide-startup-done"));
+        }
       }
-    }
+    })();
+    return this.startup;
+  }
+
+  /** The promise a run clicked during start `epoch`'s startup phase waits for, or null. */
+  starting(epoch) {
+    const phase = this.phase;
+    return phase && phase.epoch === epoch && !phase.done ? phase.promise : null;
   }
 }
 
