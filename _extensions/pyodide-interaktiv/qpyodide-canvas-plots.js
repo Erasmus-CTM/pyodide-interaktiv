@@ -825,7 +825,11 @@ class Connection:
         if event['type'] == 'save':
             fmt = event['format']
             buf = io.BytesIO()
-            self.manager.canvas.figure.savefig(buf, format=fmt)
+            try:
+                self.manager.canvas.figure.savefig(buf, format=fmt)
+            except Exception as exc:
+                self.frames.append(dict(exportError=fmt + ': ' + str(exc)))
+                return
             self.frames.append(dict(download=base64.b64encode(buf.getvalue()).decode('ascii'),
                                     format=fmt, mime=mimetypes.guess_type('plot.'+fmt)[0]))
         else:
@@ -841,7 +845,8 @@ def _plot_event(action, payload):
         icons = {c:base64.b64encode((folder/(c+'.png')).read_bytes()).decode('ascii')
                  for a,b,c,d in tools if c}
         return json.dumps(dict(toolbar_items=tools, icons=icons,
-            extensions=[ext[0] for _,ext in sorted(core.FigureCanvasWebAggCore.get_supported_filetypes_grouped().items())],
+            extensions=[ext[0] for _,ext in sorted(core.FigureCanvasWebAggCore.get_supported_filetypes_grouped().items())
+                        if ext[0] != "pgf"],  # PGF needs a local LaTeX process.
             default_extension=core.FigureCanvasWebAggCore.get_default_filetype()))
     key = data['id']
     if action == 'close':
@@ -909,6 +914,9 @@ async function workerPlots(worker, container, pickles, options) {
         if (!busy) queueMicrotask(flush);
       }};
       const view = new client.figure(id, socket, null, figure);
+      const exportStatus = document.createElement("span");
+      exportStatus.setAttribute("role", "alert");
+      view.format_dropdown.after(exportStatus);
       connections.push(() => {
         closed = true;
         view.resizeObserverInstance.disconnect();
@@ -918,7 +926,10 @@ async function workerPlots(worker, container, pickles, options) {
       function receive(reply) {
         if (closed || !figure.isConnected) return;
         for (const frame of JSON.parse(reply)) {
-          if (frame.download) {
+          if (frame.exportError) {
+            exportStatus.textContent = frame.exportError;
+          } else if (frame.download) {
+            exportStatus.textContent = "";
             const link = document.createElement("a");
             link.href = URL.createObjectURL(new Blob([plotBytes(frame.download)], {type: frame.mime || "application/octet-stream"}));
             link.download = "figure." + frame.format;

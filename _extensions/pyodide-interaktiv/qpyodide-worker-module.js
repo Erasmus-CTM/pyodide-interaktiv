@@ -304,7 +304,7 @@ registerPlugin(function (api) {
     if (action === "version") return py.version;
     if (action === "init") {
       if (!plotSession) {
-        const scope = py.runPython("dict()");
+        const scope = py.runPython("{}");
         const missing = ["document", "alert"].filter(name => !(name in self));
         try {
           for (const name of missing) self[name] = null;

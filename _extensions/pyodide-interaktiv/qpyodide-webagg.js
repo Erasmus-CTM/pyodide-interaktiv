@@ -718,6 +718,7 @@ mpl.figure.prototype.mouse_event = function (event, name) {
         x: x,
         y: y,
         button: event.button,
+        buttons: event.buttons ?? 0,
         step: event.step,
         modifiers: getModifiers(event),
         guiEvent: simpleKeys(event),

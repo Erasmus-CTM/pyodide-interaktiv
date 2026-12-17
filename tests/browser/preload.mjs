@@ -37,7 +37,7 @@ const PAGES = {
   'scipy': header() + H.cell(CELLS.scipy),
   'plot': header() + flat(CELLS.plot),
   'numpy-plot': header() + H.cell(CELLS.numpy) + flat(CELLS.plot),
-  'plot-canvas': header() + H.cell(CELLS.plot),
+  'plot-canvas': header() + H.cell(CELLS.plot + '\ndict = 42'),
   'indirect-canvas': header() + H.cell(CELLS.indirect),
   'networkx': header() + flat(CELLS.networkx),
   'indirect': header() + flat(CELLS.indirect),
@@ -162,6 +162,13 @@ await check('M3: the notebook draws WebAgg plots without a second runtime', asyn
   assert.equal(await h.page.evaluate(() => qpyodideCanvasPlots.pyodide), null);
   await toolbar.getByRole('button', {name:/Zoom to rectangle/}).click();
   await toolbar.locator('button.active').waitFor();
+  const picker = toolbar.locator('select');
+  assert.equal(await picker.locator('option[value="pgf"]').count(), 0);
+  // A failed export must leave the connection usable for the next one.
+  await picker.evaluate(el => el.add(new Option('unsupported', 'unsupported', true, true)));
+  await toolbar.getByRole('button', {name:'Download plot'}).click();
+  await h.page.waitForFunction(() => document.querySelector('.mpl-toolbar [role=alert]')?.textContent.includes('unsupported'));
+  await picker.selectOption('png');
   const download = h.page.waitForEvent('download');
   await toolbar.getByRole('button', {name:'Download plot'}).click();
   const file = await download;
