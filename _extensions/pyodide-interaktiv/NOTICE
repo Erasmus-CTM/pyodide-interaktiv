@@ -70,7 +70,17 @@ the extension folders are copies, the NOTICE and the texts are shipped to everyo
 installs this repository with `quarto add`; tests/notices.test.cjs fails when
 one of them is missing.
 
-3. Nothing else
+3. Matplotlib WebAgg
+--------------------
+
+qpyodide-webagg.js and qpyodide-webagg.css adapt web_backend/js/mpl.js and
+web_backend/css/mpl.css from the Matplotlib 3.8.4 wheel in Pyodide 0.28.3.
+Copyright (c) 2012- Matplotlib Development Team. All Rights Reserved.
+The full Matplotlib licence appears at the beginning of qpyodide-webagg.js.
+The client uses the notebook worker, local icons, native ResizeObserver
+and styles scoped to the figure. The bundled observer fallback is omitted.
+
+4. Nothing else
 ---------------
 
 The other files of _extensions/pyodide-interaktiv/, _extensions/ai-feedback/ (a forwarder written by

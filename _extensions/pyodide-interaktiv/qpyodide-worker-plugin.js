@@ -226,8 +226,7 @@ registerPlugin(function (api) {
   // Run one document cell: collect output, detect an HTML return value,
   // collect animated figures as a JS player and the remaining open
   // matplotlib figures as PNG (base64). With wantPickle, the PNG figures
-  // additionally come along as pickle, so a second Pyodide instance on the
-  // main thread can redraw them interactively.
+  // include snapshots for independent interactive views of each figure.
   async function runCell(code, wantPickle, examOutput, lateNote) {
     api.capture.start();
     const pyodide = api.pyodide();
@@ -307,9 +306,35 @@ registerPlugin(function (api) {
     };
   }
 
+  // Matplotlib in Pyodide 0.28 imports these names for its DOM download
+  // handler. The worker sends bytes to the page instead. Keep the temporary
+  // bindings local to the synchronous import, outside learner code.
+  let plotSession;
+  function plotEvent({action, payload}) {
+    const py = api.pyodide();
+    if (action === "version") return py.version;
+    if (action === "init") {
+      if (!plotSession) {
+        const scope = py.runPython("dict()");
+        const missing = ["document", "alert"].filter(name => !(name in self));
+        try {
+          for (const name of missing) self[name] = null;
+          py.runPython(payload, {globals: scope});
+          plotSession = scope.get("_plot_event");
+        } finally {
+          for (const name of missing) delete self[name];
+          scope.destroy();
+        }
+      }
+      return plotSession("init", "{}");
+    }
+    if (!plotSession) throw Error("Plot session ended");
+    return plotSession(action, JSON.stringify(payload));
+  }
   return {
     stage1: INPUT_HOOK,
     commands: {
+      plotEvent,
       prepareCell: async msg => {
         const pyodide = api.pyodide();
         await pyodide.loadPackagesFromImports(msg.code);

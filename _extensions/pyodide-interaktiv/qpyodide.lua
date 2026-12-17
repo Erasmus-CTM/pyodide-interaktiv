@@ -802,8 +802,7 @@ local function ensurePyodideSetup()
   --   qpyodide-storage-settings.js the autosave settings (needs qpyodideStorage)
   --   qpyodide-worker-plugin.js    this extension's part of the worker
   --   qpyodide-document-engine-initialization.js  brings Python online
-  --   qpyodide-canvas-plots.js     interactive plots (a second Pyodide on the
-  --                                main thread, loaded on the first plot)
+  --   qpyodide-canvas-plots.js     interactive plots and worker controls
   --   qpyodide-cell-classes.js, qpyodide-cell-initialization.js (end of body)
   local function module(file, afterBody)
     return {path = quarto.utils.resolve_path(file), attribs = {type = "module"}, afterBody = afterBody or nil}
@@ -812,7 +811,7 @@ local function ensurePyodideSetup()
     name = "pyodide-interaktiv",
     resources = {quarto.utils.resolve_path("qpyodide-worker-module.js")},
     version = extensionVersion(),
-    stylesheets = {quarto.utils.resolve_path("qpyodide-styling.css")},
+    stylesheets = {quarto.utils.resolve_path("qpyodide-webagg.css"), quarto.utils.resolve_path("qpyodide-styling.css")},
     scripts = {
       module("qpyodide-locale.js"),
       module("qpyodide-storage.js"),
@@ -820,6 +819,7 @@ local function ensurePyodideSetup()
       module("qpyodide-storage-settings.js"),
       module("qpyodide-worker-plugin.js"),
       module("qpyodide-document-engine-initialization.js"),
+      module("qpyodide-webagg.js"),
       module("qpyodide-canvas-plots.js"),
       module("qpyodide-cell-classes.js", true),
       module("qpyodide-cell-initialization.js", true),

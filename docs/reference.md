@@ -261,11 +261,15 @@ once.
 
 ### Interactive plots and the Pyodide version
 
-Interactive plots use Matplotlib's WebAgg backend in a second Pyodide
-instance. WebAgg needs **Pyodide 0.28 or later**: from 0.28 on, Pyodide
-patches it to talk to the page directly; older releases would need a
-Tornado server, which Pyodide does not ship. The default (no `base-url`)
-is Pyodide 0.28.3.
+With **Pyodide 0.28 or later**, including the default 0.28.3, the
+notebook worker draws each plot with Matplotlib. A still image appears
+first. When the WebAgg controls appear, you can zoom, pan, reset the
+view and download the figure. You do not need to load Python again.
+
+If another cell is running, plot controls wait for that cell to finish.
+Running the plotting cell again replaces its previous views. After a
+worker restart, run the cell again to use the controls. If an interactive
+view cannot be created, the still image remains available.
 
 **Migration note (projects from 1.6/1.7 that pin `base-url`).** Earlier
 versions documented `base-url: https://cdn.jsdelivr.net/pyodide/v0.27.2/`.
@@ -427,7 +431,7 @@ _extensions/pyodide-interaktiv/
   qpyodide-feedback.js                         AI feedback adapter (ctm-libs' feedback)
   qpyodide-worker-plugin.js                    This extension's part of the worker: runCell, plots, input() prompt
   qpyodide-document-engine-initialization.js   Starts the worker (ctm-libs' CTMWorker), status, restart
-  qpyodide-canvas-plots.js                     Interactive plots (second Pyodide on the main thread)
+  qpyodide-canvas-plots.js                     Interactive plots and WebAgg controls
   qpyodide-storage.js, qpyodide-storage-settings.js   Local-storage autosave
   qpyodide-monaco-editor-init.html             Monaco loader
   qpyodide-cell-classes.js                     EditorUnit + interactive/output/setup cells
@@ -612,10 +616,8 @@ extra packages may still be loading (`proxy.whenSetup` resolves after them).
 - HTML detection for rich output is heuristic: the return value of the
   last statement is only embedded as HTML if it looks entirely like HTML
   (starts with `<`, ends with `>`).
-- Static plots come back from the worker as PNG; interactive matplotlib
-  widgets (zooming into the plot) don't exist there – a second Pyodide
-  instance handles that (see Canvas plots). Animations run entirely in the
-  worker regardless.
+- With Pyodide below 0.28, interactive plots still load a second Python
+  interpreter on the main thread. Animations use the worker in both cases.
 - `<format>-autoexec` needs a `python3`/`python` interpreter on the machine
   that renders the document, and reproduces stdout, the trailing
   expression's value and matplotlib figures – but no other rich HTML

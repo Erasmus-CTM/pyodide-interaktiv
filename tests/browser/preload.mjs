@@ -18,8 +18,7 @@ const packages = await H.lockPackages();
 const names = list => Object.keys(H.closure(packages, list)).sort();
 const START = ['pyodide_http', 'micropip'];                       // every page's start stage in auto
 const fetched = handle => Object.keys(H.fetchedPackages(handle.log, packages)).sort();
-// The cells that plot: without the interactive canvas, whose second Pyodide instance loads matplotlib on the
-// main thread (a download of its own, at a time of its own); the page of its own below has the canvas.
+// Use static output except on pages that exercise the toolbar.
 const flat = code => H.cell(code, '#| canvas: false\n');
 const header = (options = '') => '---\ntitle: t\n' + (options ? 'pyodide:\n' + options : '') + '---\n';
 
@@ -147,26 +146,41 @@ await check('a matplotlib page with the canvas: the PNG appears, then the intera
   noErrors(h); await h.context.close();
 });
 
-// The canvas of a plot is drawn by a second Pyodide instance on the page, which loads matplotlib and its
-// dependencies itself. It takes the wheels the worker verified and kept in the Cache Storage: no wheel is
-// downloaded a second time after the start (13 MB before).
+// Drawing a plot should reuse both the notebook interpreter and its packages.
 const CORE = ['pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json', 'pyodide.asm.js', 'pyodide.mjs'];
 const coreCount = handle => Object.fromEntries(CORE.map(name => [name, handle.log.requests.filter(r => r.name === name).length]));
-await check('M3: the interactive canvas (a second Pyodide instance) downloads no wheel again', async () => {
+await check('M3: the notebook draws WebAgg plots without a second runtime', async () => {
   const h = await ready('plot-canvas');
   assert.deepEqual(h.atReady, names([...START, 'matplotlib']));
   const before = h.log.requests.length;
   const coreAtReady = coreCount(h);
   await H.run(h);
   await h.page.waitForSelector('#qpyodide-output-graph-area-1 canvas', {timeout: 120000});
-  await h.page.waitForTimeout(1500);
-  assert.deepEqual(newPackageRequests(h, before), [], 'no wheel after the start, the canvas instance took them from the worker\'s verified copies');
+  const area = h.page.locator('#qpyodide-output-graph-area-1');
+  const toolbar = area.locator('.mpl-toolbar');
+  await toolbar.waitFor();
+  assert.equal(await h.page.evaluate(() => qpyodideCanvasPlots.pyodide), null);
+  await toolbar.getByRole('button', {name:/Zoom to rectangle/}).click();
+  await toolbar.locator('button.active').waitFor();
+  const download = h.page.waitForEvent('download');
+  await toolbar.getByRole('button', {name:'Download plot'}).click();
+  const file = await download;
+  assert.equal(file.suggestedFilename(), 'figure.png');
+  assert.ok(fs.statSync(await file.path()).size > 100);
+  // Identical output on a rerun has the same image count and text.
+  // Wait for replacement of the actual toolbar instead.
+  const previous = await toolbar.elementHandle();
+  await h.page.locator('#qpyodide-button-run-1').click();
+  await previous.waitForElementState('hidden');
+  await toolbar.waitFor();
+  assert.equal(await toolbar.count(), 1);
+  assert.deepEqual(newPackageRequests(h, before), []);
+  assert.deepEqual(coreCount(h), coreAtReady);
   noErrors(h);
-  console.log('     canvas instance, core files requested at ready / at the canvas: ' + JSON.stringify(coreAtReady) + ' / ' + JSON.stringify(coreCount(h)));
   await h.context.close();
 });
 
-await check('M3: when the Cache Storage does not have a wheel (an indirect import loaded by Pyodide itself), the canvas still draws, from the network with its integrity check', async () => {
+await check('M3: an indirect import can draw an interactive plot on the second run', async () => {
   const h = await ready('indirect-canvas');
   const first = await H.run(h);
   assert.match(first.text, /ModuleNotFoundError/);

@@ -218,7 +218,7 @@ function qpyodideRenderImages(targetDiv, images, figCap) {
  * figure, which would otherwise arrive as a frozen still image. Then the
  * PNGs of the remaining figures – those are available immediately. If
  * interactive plots are wanted for the cell, it then switches to canvas
- * in the background (second Pyodide instance, see
+ * in the background (see
  * qpyodide-canvas-plots.js). No switch happens for an HTML return value
  * (Plotly, zeige_svg) and when not every figure has a usable pickle.
  */
@@ -248,8 +248,7 @@ function qpyodideRenderPlots(targetDiv, result, options) {
     return;
   }
 
-  // Deliberately without await: the cell is done, loading the second
-  // instance may run in the background.
+  // Leave the PNG visible while preparing the toolbar.
   globalThis.qpyodideCanvasUpgrade(targetDiv, pickles, options);
 }
 

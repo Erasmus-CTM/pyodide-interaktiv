@@ -143,7 +143,7 @@ function qpyodideStartWorker() {
   examOutput: globalThis.qpyodideExamOutput === true,
   stopAfter: globalThis.qpyodideStopAfter || 20,
   showStatus: globalThis.qpyodideShowStartupMessage !== false,
-  commands: { prepareCell: ["code"], runCell: ["code", "wantPickle", "examOutput", "lateNote"] },
+  commands: { plotEvent: ["action", "payload"], prepareCell: ["code"], runCell: ["code", "wantPickle", "examOutput", "lateNote"] },
   // Translated status texts for the worker (it doesn't know QP_L)
   messages: {
     loading:       QP_L.workerLoading,

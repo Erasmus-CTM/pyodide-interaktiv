@@ -2,6 +2,11 @@
 
 ## Unreleased (2.0.0 with step 8)
 
+- Interactive Matplotlib plots use the notebook worker on Pyodide 0.28
+  and later. The first plot no longer starts another Python interpreter.
+  Zoom, pan and save wait while a cell runs. Older pins keep the original
+  HTML5 canvas backend.
+
 - **Notices and the upstream licence** (no behaviour change). `docs/acknowledgements.md` no longer says that upstream
   `coatless-quarto/pyodide` has no licence: since its commit 9217dc9 (6 November 2026) it is AGPL-3.0-or-later with a Quarto Rendered
   Output Exception, "Copyright (C) 2023-2026 James J Balamuta". `NOTICE` carries that notice, lists the files that have upstream
