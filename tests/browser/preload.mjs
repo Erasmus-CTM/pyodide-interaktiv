@@ -163,7 +163,7 @@ await check('M3: the notebook draws WebAgg plots without a second runtime', asyn
   await toolbar.getByRole('button', {name:/Zoom to rectangle/}).click();
   await toolbar.locator('button.active').waitFor();
   const picker = toolbar.locator('select');
-  assert.equal(await picker.locator('option[value="pgf"]').count(), 0);
+  assert.equal(await picker.evaluate(el => [...el.options].some(o => o.value === 'pgf')), false);
   // A failed export must leave the connection usable for the next one.
   await picker.evaluate(el => el.add(new Option('unsupported', 'unsupported', true, true)));
   await toolbar.getByRole('button', {name:'Download plot'}).click();
