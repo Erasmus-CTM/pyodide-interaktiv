@@ -238,7 +238,20 @@
     return target.tagName === 'SECTION' && first && /^H[1-6]$/.test(first.tagName) ? first : null;
   }
   // What lands below the header: for a tab title, the tab row above its pane.
-  function anchorOf(target) {
+  function anchorOf(target, options) {
+    // A progress button should show the question above the editor. Keep
+    // the registered exercise as the focus target and open its own layers.
+    if (options && options.question && target.parentElement) {
+      var section = target.parentElement;
+      var heading = headingOf(section);
+      if (heading && heading.getClientRects().length &&
+          target.hasAttribute('data-ctm-component') &&
+          section.querySelectorAll('[data-ctm-component]').length === 1) {
+        var distance = target.getBoundingClientRect().top - heading.getBoundingClientRect().top;
+        // A long chapter introduction can put the exercise off screen.
+        if (distance >= 0 && distance + clearance() < window.innerHeight) return heading;
+      }
+    }
     if (!target.classList.contains('ctm-tab-target')) return headingOf(target) || target;
     var pane = target.closest('.tab-pane'), tabset = pane && pane.closest('.panel-tabset');
     var row = tabset && tabset.querySelector(':scope > [role="tablist"], :scope > .nav');
@@ -372,7 +385,7 @@
   }
 
   // Restores a history entry's position, or opens, scrolls to and focuses a target.
-  function navigate(position, target, how) {
+  function navigate(position, target, how, options) {
     var request = ++navigation;
     var current = function () { return request === navigation; };
     restoring = true;
@@ -393,7 +406,7 @@
         showing = position.at || '';
         moved = false;
       } else if (target && target.getClientRects().length) {
-        anchor = anchorOf(target);
+        anchor = anchorOf(target, options);
         landAt(target, anchor);
         scrollTo(anchor);
         focus(target);
@@ -484,7 +497,7 @@
 
   window.CTMNav = {
     version: 1,
-    reveal: function (element) { return element ? navigate(null, element, 'api') : Promise.resolve(); }
+    reveal: function (element, options) { return element ? navigate(null, element, 'api', options) : Promise.resolve(); }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();

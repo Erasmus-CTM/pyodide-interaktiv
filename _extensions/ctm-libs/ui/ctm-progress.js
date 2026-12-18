@@ -100,7 +100,7 @@
           if (!target || !window.CTMNav || typeof window.CTMNav.reveal !== "function") return;
           if (questionDialog.open) questionDialog.close();
           currentKey = key(e); update();
-          await window.CTMNav.reveal(target);
+          await window.CTMNav.reveal(target, {question: true});
           // CTMNav owns scrolling and focus, including nested tabs and reveals.
         });
         tiles.set(key(e), button);
