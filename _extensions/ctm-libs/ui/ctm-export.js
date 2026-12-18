@@ -65,6 +65,135 @@
       return a.element.compareDocumentPosition(b.element)&2?1:-1;
     });
   }
+  // Construct a new notebook on download. Never copy the page HTML,
+  // execution output, stored grades or configuration into a notebook.
+  const activities = '.ctm-stack,.math-exercise-cell,.py-exercise-cell,[data-ctm-component]';
+  const excluded = 'script,style,template,noscript,nav,header,footer,aside,form,button,input,textarea,select,dialog,iframe,' +
+    '[hidden],[aria-hidden="true"],.hidden,.solution,.hint,.answer,.ctm-solution,.ctm-hint,.ai-feedback,.ctm-save-bar,' +
+    '.ctm-export-view,.ctm-progress,.callout-collapse,.cell-output,.ctm-settings-toolbar,.anchorjs-link,details:not(.reading-step)';
+  function addAnchors() {
+    document.querySelectorAll(activities).forEach(element => {
+      const id = element.dataset.ctmRuntimeId;
+      if (!element.id && id && !document.getElementById(id)) element.id = id;
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addAnchors);
+  else addAnchors();
+
+  function markdownText(value) {
+    return String(value).replace(/([\\`*_{}[\]<>#!|~$])/g, '\\$1');
+  }
+  function prose(node) {
+    if (node.nodeType === 3) return markdownText(node.data.replace(/\s+/g, ' '));
+    if (node.nodeType !== 1 || node.matches(excluded + ',' + activities) || node.style.display === 'none') return '';
+    if (node.matches('br')) return '  \n';
+    if (node.matches('code') && !node.children.length) {
+      const ticks = '`'.repeat(1 + Math.max(0, ...(node.textContent.match(/`+/g) || []).map(v => v.length)));
+      return ticks + ' ' + node.textContent + ' ' + ticks;
+    }
+    if (node.matches('.math')) {
+      const tex = node.querySelector('annotation[encoding="application/x-tex"],script[type^="math/tex"]');
+      const math = window.MathJax?.startup?.document;
+      const item = math?.getMathItemsWithin?.([node])?.[0];
+      const latex = node.querySelector('mjx-math[data-latex], [data-mml-node="math"][data-latex]');
+      const value = (item?.math || latex?.getAttribute('data-latex') || (tex || node).textContent).trim().replace(/^\\[(\[]|\\[)\]]$/g, '');
+      const delimiter = node.matches('.display') ? '$$' : '$';
+      return delimiter + value + delimiter;
+    }
+    const content = Array.from(node.childNodes, prose).join('');
+    if (node.matches('strong,b')) return '**' + content + '**';
+    if (node.matches('em,i')) return '*' + content + '*';
+    return content;
+  }
+  function notebook(t) {
+    const root = document.querySelector('main') || document.body;
+    const cells = [], blocks = new Map(), setups = [];
+    const page = /^https?:$/.test(location.protocol) ? location.origin + location.pathname : '';
+    function push(type, source) {
+      if (type === 'markdown' && !source.trim()) return;
+      const cell = {id: 'ctm-' + cells.length, cell_type: type, metadata: {}, source};
+      if (type === 'code') Object.assign(cell, {execution_count: null, outputs: []});
+      cells.push(cell);
+    }
+    const md = source => push('markdown', source);
+    const code = source => push('code', source);
+    function link(text, id) {
+      if (!page) return markdownText(text);
+      const url = page + (id ? '#' + encodeURIComponent(id) : '');
+      return '[' + markdownText(text) + '](<' + url + '>)';
+    }
+    addAnchors();
+    md('# ' + markdownText(document.querySelector('h1.title')?.textContent.trim() || document.title) +
+      '\n\n' + link(t('notebookSource', 'Open the original lesson')));
+    for (const cell of window.qpyodideCellContainer?.cells || []) {
+      const host = cell.insertionLocation;
+      if (!host || !root.contains(host) || host.closest(excluded + ',' + activities)) continue;
+      if (cell.options.context === 'setup') {
+        if (!['false', false].includes(cell.options.include)) setups.push(cell.code);
+      } else if (cell.units) blocks.set(host, cell.units);
+    }
+    if (setups.length) {
+      md('## ' + t('notebookSetup', 'Run this first'));
+      setups.forEach(code);
+    }
+    const attempts = new Map();
+    for (const item of window.CTMStore?.exportItems() || []) {
+      if (item.element?.matches('.py-exercise-cell')) {
+        const part = item.parts.find(part => part.kind === 'code');
+        if (part) attempts.set(item.element, part.text);
+      }
+    }
+    function visit(element) {
+      if (element.matches(excluded) || element.style.display === 'none') return;
+      if (blocks.has(element)) {
+        for (const unit of blocks.get(element)) code(unit.getCode());
+        return;
+      }
+      if (element.matches(activities)) {
+        const label = element.dataset.ctmId || element.dataset.stackId || element.id;
+        md(link(t('notebookExercise', 'Open exercise on the lesson page') + (label ? ' · ' + label : ''), element.id));
+        if (attempts.has(element)) code(attempts.get(element));
+        return;
+      }
+      if (element.matches('[id^="qpyodide-insertion-location-"],.cell,.sourceCode,.ctm-feedback,.ai-feedback-ignore:not(.stack-question-group)')) return;
+      // Quarto lists may contain paragraphs, editors and exercises
+      // interleaved in one item. Keep each block in its original position.
+      if (element.matches('li')) {
+        const list = element.parentElement;
+        const number = list.start + Array.from(list.children).indexOf(element);
+        let prefix = list.matches('ol') ? number + '. ' : '- ';
+        let inline = '';
+        function writeLine() {
+          if (inline.trim()) { md(prefix + inline.trim()); prefix = ''; }
+          inline = '';
+        }
+        for (const child of element.childNodes) {
+          if (child.nodeType === 1 && child.matches('div,section,ol,ul,details,' + activities)) {
+            writeLine();
+            visit(child);
+          } else {
+            inline += prose(child);
+            if (child.nodeName === 'P') writeLine();
+          }
+        }
+        writeLine();
+        return;
+      }
+      if (element.matches('h1,h2,h3,h4,h5,h6,p,summary') &&
+          !element.querySelector(activities + ',[id^="qpyodide-insertion-location-"]')) {
+        const text = prose(element).trim();
+        if (text) md((/^H[1-6]$/.test(element.tagName) ? '#'.repeat(Number(element.tagName[1])) + ' ' : '') + text);
+        return;
+      }
+      for (const child of element.children) visit(child);
+    }
+    visit(root);
+    return {nbformat: 4, nbformat_minor: 5, metadata: {
+      kernelspec: {display_name: 'Python 3', language: 'python', name: 'python3'},
+      language_info: {name: 'python'}
+    }, cells};
+  }
+
   function open() {
     var node=document.getElementById('ctm-store-manifest'),config={};
     try{config=node?JSON.parse(node.textContent):{};}catch(error){/* defaults */}
@@ -91,6 +220,12 @@
     }
     button(t('downloadMarkdown','Download .md'),function(){download(data.markdown,'text/markdown;charset=utf-8','my-answers.md');});
     button(t('downloadHTML','Download .html'),function(){download(data.html,'text/html;charset=utf-8','my-answers.html');});
+    if (config.export !== false && !window.qpyodideExamOutput &&
+        document.querySelector('.py-exercise-cell,.qpyodide-interactive-area')) {
+      button(t('downloadNotebook','Download Jupyter notebook (.ipynb)'), function () {
+        download(JSON.stringify(notebook(t), null, 1), 'application/x-ipynb+json', 'lesson.ipynb');
+      });
+    }
     button(t('exportClose','Close'),function(){panel.remove();if(previous && previous.focus)previous.focus({preventScroll:true});});
     panel.append(title,actions,area);
     var bar=document.querySelector('.ctm-save-bar');

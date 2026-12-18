@@ -96,7 +96,7 @@ return function(ctm)
     for _, key in ipairs({"settings", "answersStorage", "savingLocal", "savedLocal", "unsavedDraft", "notSaving", "answered", "confirmClearPage", "savingNotice", "savingDisabled", "savingOffNotice", "clearFailed", "storageUnavailable", "recordTooLarge", "saveOff", "saveOn", "confirmSaveOff", "confirmClearCourse",
       "lastResult", "sourceChanged", "showSaved", "outdated", "variantChanged", "variantWithdrawn", "statusCorrect", "statusPartial",
       "statusWrong", "statusInvalid", "confirmNewVariant", "progressTitle", "exercise", "correct", "partial", "wrong",
-      "unattempted", "total", "exportTitle", "copyAll", "downloadMarkdown", "downloadHTML", "exportClose"}) do
+      "unattempted", "total", "exportTitle", "copyAll", "downloadMarkdown", "downloadHTML", "downloadNotebook", "notebookSetup", "notebookSource", "notebookExercise", "exportClose"}) do
       out[key] = text(key)
     end
     out.locale = ctm.locale.resolve("ui")
