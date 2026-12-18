@@ -24,7 +24,8 @@ import './feedback/feedback-core.js';
 //   1. the page's front matter;
 //   2. Quarto's merged metadata (metadata-files, format-scoped metadata,
 //      notebooks, -M): it holds the key unless the page's own map dropped it;
-//   3. the levels above, the nearest one winning.
+//   3. the levels above, including their metadata-files and format.html
+//      settings, the nearest one winning.
 const input = JSON.parse(await new Response(Deno.stdin.readable).text());
 const sections: string[] = input.sections || ['ai-feedback'];
 const warnings: string[] = [];
@@ -42,7 +43,7 @@ function plain(value: unknown): unknown {
   return value;
 }
 
-type Level = {origin: string, file: string, page: boolean, sections: Record<string, Record<string, unknown>>, assets: Record<string, unknown>};
+type Level = {origin: string, page: boolean, indirect: boolean, sections: Record<string, Record<string, unknown>>, assets: Record<string, unknown>};
 const levels: Level[] = [];
 
 function readLevel(file: string, page = false) {
@@ -62,19 +63,59 @@ function readLevel(file: string, page = false) {
     errors.push('Cannot read the metadata of ' + origin + ': ' + (error as Error).message);
     return;
   }
-  const level: Level = {origin, file, page, sections: {}, assets: isMap(document) ? plain(document) as Record<string, unknown> : {}};
+  // A nearer section can hide an entire map in Quarto's merged metadata.
+  // Read the same sources for individual settings, switches and validation.
+  const doc = isMap(document) ? plain(document) as Record<string, unknown> : {};
+  const format = html(doc);
+  if (!page) addLevel(doc, origin, 'config');
+  for (const list of [doc['metadata-files'], format['metadata-files']]) {
+    for (const name of Array.isArray(list) ? list : typeof list === 'string' ? [list] : []) {
+      if (typeof name !== 'string') continue;
+      const source = resolve(dirname(file), name), metadata = metadataFile(source);
+      if (!metadata) continue;
+      addLevel(metadata, label(source), 'metadata');
+      addLevel(html(metadata), label(source) + ' (format.html)', 'format');
+    }
+  }
+  addLevel(format, origin + ' (format.html)', 'format');
+  // A page's explicit keys have always had priority over merged metadata.
+  if (page) addLevel(doc, origin, 'page');
+}
+
+const metadataFiles = new Map<string, Record<string, unknown> | null>();
+function metadataFile(file: string): Record<string, unknown> | null {
+  if (!metadataFiles.has(file)) {
+    let document: unknown = null;
+    try { document = parse(Deno.readTextFileSync(file)); } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) errors.push('Cannot read the metadata of ' + label(file) + ': ' + (error as Error).message);
+    }
+    metadataFiles.set(file, isMap(document) ? plain(document) as Record<string, unknown> : null);
+  }
+  return metadataFiles.get(file)!;
+}
+
+function html(document: Record<string, unknown>): Record<string, unknown> {
+  const format = document.format;
+  return isMap(format) && isMap((format as Record<string, unknown>).html) ? (format as Record<string, Record<string, unknown>>).html : {};
+}
+
+// Raw documents include format.html already for the local asset preflight.
+function addLevel(document: Record<string, unknown>, origin: string, kind: 'config' | 'page' | 'metadata' | 'format') {
+  const level: Level = {origin, page: kind === 'page', indirect: kind === 'metadata' || kind === 'format',
+    sections: {}, assets: kind === 'format' ? {} : document};
   for (const section of sections) {
     if (!has(document, section)) continue;
-    const value = (document as Record<string, unknown>)[section];
+    const value = document[section];
     if (!isMap(value)) {
       if (section === 'ai-feedback') errors.push('ai-feedback metadata must be a mapping: ' + origin);
       else warnings.push(section + ' in ' + origin + ' must be a mapping of options; it is ignored.');
       continue;
     }
-    level.sections[section] = plain(value) as Record<string, unknown>;
+    level.sections[section] = value as Record<string, unknown>;
   }
   levels.push(level);
 }
+
 function readMetadataFile(stem: string) {
   for (const suffix of ['.yml', '.yaml']) {
     try { Deno.statSync(stem + suffix); } catch (error) {
@@ -153,46 +194,16 @@ function variantApproval(): Entry | undefined {
   if (!fromPage && meta !== undefined && !(file && same(file.value, meta))) return {value: meta, origin: 'document metadata'};
   return file;
 }
-// The sticky switches (ai-feedback: enabled, ctm-assessment: exam) at every
-// level, in order, then in the merged metadata: at each level also its
-// format-scoped metadata (format: html:) and its metadata-files (top level or
-// format-scoped, relative to the level's file, each with its own format
-// scope). The merged metadata loses all of these when the page has its own
-// map of the section.
-const metadataFiles = new Map<string, Record<string, unknown> | null>();
-function metadataFile(file: string): Record<string, unknown> | null {
-  if (!metadataFiles.has(file)) {
-    let document: unknown = null;
-    try { document = parse(Deno.readTextFileSync(file)); } catch (error) {
-      if (!(error instanceof Deno.errors.NotFound)) errors.push('Cannot read the metadata of ' + label(file) + ': ' + (error as Error).message);
-    }
-    metadataFiles.set(file, isMap(document) ? plain(document) as Record<string, unknown> : null);
-  }
-  return metadataFiles.get(file)!;
-}
+// The two switches must inspect every value, even one that a nearer
+// level overrides. Only a direct request in the page header sets asked.
 function switchValues(section: string, key: string): (Entry & {page: boolean})[] {
   const found: (Entry & {page: boolean})[] = [];
-  const add = (values: unknown, origin: string, page = false) => {
-    if (isMap(values) && Object.hasOwn(values as object, key)) found.push({value: (values as Record<string, unknown>)[key], origin, page});
-  };
-  const html = (document: Record<string, unknown>) => {
-    const format = document.format;
-    return isMap(format) && isMap((format as Record<string, unknown>).html) ? (format as Record<string, Record<string, unknown>>).html : {};
-  };
-  for (const level of levels) {
-    add(level.sections[section], level.origin, level.page);
-    add(html(level.assets)[section], level.origin + ' (format.html)');
-    for (const list of [level.assets['metadata-files'], html(level.assets)['metadata-files']]) {
-      for (const name of Array.isArray(list) ? list : typeof list === 'string' ? [list] : []) {
-        if (typeof name !== 'string') continue;
-        const file = resolve(dirname(level.file), name), document = metadataFile(file);
-        if (!document) continue;
-        add(document[section], label(file));
-        add(html(document)[section], label(file) + ' (format.html)');
-      }
-    }
+  for (const {sections, origin, page} of levels) {
+    const values = sections[section];
+    if (values && Object.hasOwn(values, key)) found.push({value: values[key], origin, page});
   }
-  add(documentMeta[section], 'document metadata');
+  const meta = documentMeta[section];
+  if (meta && Object.hasOwn(meta, key)) found.push({value: meta[key], origin: 'document metadata', page: false});
   return found;
 }
 // Every key of a section at any level or in the merged metadata, with where it was set.
@@ -334,17 +345,21 @@ function feedbackSwitch(out: Record<string, Entry>) {
 //   policy             the nearest level wins; project-policy (deprecated) is
 //                      the same slot, and at one level policy wins            -> projectPolicy
 //   page-policy        (deprecated) the nearest level wins                     -> pagePolicy
-// The merged metadata seeds each key that no file level sets (so that
-// metadata-files and format-scoped settings keep working).
+// Policy keys in metadata-files and format.html are fallbacks. Preserve
+// explicit file selections and their additive lists when both are present.
 function policies() {
   const meta = documentMeta['ai-feedback'] || {};
-  const atLevels = (key: string): Entry[] => levels.flatMap(level => {
+  const direct = levels.filter(level => !level.indirect);
+  const atLevels = (key: string): Entry[] => direct.flatMap(level => {
     const values = level.sections['ai-feedback'];
     return values && Object.hasOwn(values, key) ? [{value: values[key], origin: level.origin}] : [];
   });
   const seeded = (key: string): Entry[] => {
     const entries = atLevels(key);
-    if (!entries.length && Object.hasOwn(meta, key)) entries.push({value: meta[key], origin: 'document metadata'});
+    if (!entries.length) {
+      const fallback = resolveKey('ai-feedback', key);
+      if (fallback) entries.push(fallback);
+    }
     return entries;
   };
   for (const [key, advice] of Object.entries(DEPRECATED)) {
@@ -375,7 +390,7 @@ function policies() {
   }
   // At one level `policy` wins over its deprecated spelling; the nearest level wins.
   let project: Entry | undefined;
-  for (const level of levels) {
+  for (const level of direct) {
     const values = level.sections['ai-feedback'];
     if (!values) continue;
     for (const key of ['project-policy', 'policy']) if (Object.hasOwn(values, key)) project = {value: values[key], origin: level.origin};
@@ -383,6 +398,7 @@ function policies() {
   if (!project) {
     const key = Object.hasOwn(meta, 'policy') ? 'policy' : Object.hasOwn(meta, 'project-policy') ? 'project-policy' : null;
     if (key) project = {value: meta[key], origin: 'document metadata'};
+    else project = resolveKey('ai-feedback', 'policy') ?? resolveKey('ai-feedback', 'project-policy');
   }
   const page = seeded('page-policy').at(-1);
   const generation = seeded('generation-policy').at(-1);
@@ -432,10 +448,11 @@ const show = (value: unknown) => typeof value === 'object' ? JSON.stringify(valu
 function sectionSettings(section: string) {
   const out: Record<string, Entry> = {};
   const known = [...SHARED_KEYS, ...Object.keys(OWN_KEYS), 'variants', 'exam'];
+  const allowed = section === 'math-exercise' ? [...SHARED_KEYS, 'feedback'] : known;
   for (const [key, origin] of keysOf(section)) {
     if (CREDENTIAL.test(key)) continue;
-    if (section === 'ctm-assessment' && !known.includes(key)) {
-      unknown('ctm-assessment', key, origin, known);
+    if ((section === 'ctm-assessment' || section === 'math-exercise') && !allowed.includes(key)) {
+      unknown(section, key, origin, allowed);
       continue;
     }
     if (section === 'ctm-assessment' && key === 'exam') continue;

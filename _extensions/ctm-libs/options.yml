@@ -98,7 +98,7 @@ options:
     section: ctm-assessment
     type: boolean
     default: false
-    description: Turns every warning that a CTM filter raises through quarto.log.warning into an error, so the render stops (unknown keys are reported only under ai-feedback and ctm-assessment).
+    description: Turns every warning that a CTM filter raises through quarto.log.warning into an error, so the render stops (unknown keys are reported under ai-feedback, ctm-assessment and math-exercise).
     example: "strict: true"
 
   # ---- ai-feedback: AI feedback ----------------------------------------------------------

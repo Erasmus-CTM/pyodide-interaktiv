@@ -267,7 +267,7 @@
           var ids = [];
           if (cellStatus && hasStatus([cellStatus])) {
             ids.push(describe(base + 'cell-' + (row + 1) + '-' + (col + 1),
-              fillLabel(L.matrixCellStatus, ['row', 'column'], [row + 1, col + 1]) + ': ' + statusText(cellStatus)));
+              statusText(cellStatus)));
           } else {
             if (axisIds.columns[col]) ids.push(axisIds.columns[col]);
             if (axisIds.rows[row]) ids.push(axisIds.rows[row]);

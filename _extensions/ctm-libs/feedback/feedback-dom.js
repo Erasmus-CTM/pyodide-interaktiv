@@ -221,12 +221,22 @@
     function excluded(el, ancestor = false) {
       if (el.matches(
         'script, style, noscript, template, button, select, ' +
-        '.hidden, .ai-feedback, .feedback-criteria, .feedback-starter, .example-author-notes, .ai-feedback-ignore, [class*="cell-output"], .ai-feedback-activity, .ai-feedback-output, .ai-feedback-settings, .math-exercise-cell, .math-exercise-controls, .math-feedback-area, ' +
+        '.hidden, .ai-feedback, .feedback-criteria, .feedback-starter, .example-author-notes, .ai-feedback-ignore, [class*="cell-output"], .ai-feedback-activity, .ai-feedback-output, .ai-feedback-settings, .math-exercise-controls, .math-feedback-area, ' +
         '.py-exercise-cell, .qpyodide-interactive-area, .qpyodide-non-interactive-area, .ctm-stack, ' +
         '.math-legend-panel, .math-dynamic-matrix-controls, [hidden], [aria-hidden="true"]'
       )) return true;
+      if (el.matches('.math-exercise-cell')) {
+        // math-exercise exposes just its labelled question for explicit references.
+        // Captioned exercises put it inside a body that may itself be hidden.
+        const parent = root.parentElement;
+        if (!ancestor || !el.dataset.label || root.id !== el.dataset.label + '-question' ||
+            !root.matches('.math-exercise-question.ai-feedback-context') ||
+            !(parent === el || (parent.matches('.math-exercise-body') && parent.parentElement === el))) return true;
+      }
       if (sharedNote) {
-        if (el.matches('pre')) return true;
+        // Interactive controls can contain live validation, reordered steps or scores.
+        if (el.matches('pre, .math-equiv, .math-parsons, .math-mat, .math-dynamic-matrix-wrap, ' +
+            '.math-input, [data-equiv-name], [data-parsons-name], [aria-live], [role="status"], [role="alert"]')) return true;
         // Opening a reveal never makes its notes available to outside activities.
         const reveal = el.matches('details, .ctm-reveal, .callout-collapse') ||
           (el.matches('.callout') && el.querySelector(':scope > .callout-collapse'));
