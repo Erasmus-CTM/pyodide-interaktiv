@@ -30,6 +30,11 @@ globalThis.qpyodideStorage = (() => {
   }
   function getPreference(key) { try { return localStorage.getItem(key); } catch (_) { return null; } }
   function manual() { return getPreference(MANUAL_KEY) === "1"; }
+  function refreshMode() {
+    if (manual()) entries.forEach(entry => entry.handle?.cancel?.(true));
+    globalThis.qpyodideRefreshStorageUI?.();
+    document.dispatchEvent?.(new CustomEvent("qpyodide-storage-mode"));
+  }
   function legacy(entry) {
     return {
       read() {
@@ -81,6 +86,7 @@ globalThis.qpyodideStorage = (() => {
       component: "pyodide-interaktiv", id: description.id, source: description.source,
       element: unit?.hostDiv || document.getElementById("qpyodide-insertion-location-" + uid.split(".")[0]),
       save: description.save,
+      autoSave: () => !manual(),
       read() {
         const code = entry.unit ? entry.unit.getCode() : entry.pending;
         return code == null || code === description.original ? null : {code};
@@ -163,12 +169,16 @@ globalThis.qpyodideStorage = (() => {
     setUserDisabled(off) { store()?.setEnabled(!off); },
     isManualMode: manual,
     setManualMode(value) {
-      entries.forEach(entry => entry.handle?.cancel?.());
       try { if (value) localStorage.setItem(MANUAL_KEY, "1"); else localStorage.removeItem(MANUAL_KEY); } catch (_) {}
+      refreshMode();
     },
     changed(uid) {
       const entry = entries.get(String(uid));
-      if (!entry || manual() || !store()?.enabled() || entry.description.save === false) return;
+      if (!entry || entry.description.save === false) return;
+      if (manual() || !store()?.enabled()) {
+        entry.handle?.draft?.();
+        return;
+      }
       // Without an autosave acknowledgement, a later flush may replace or
       // delete this value. Never keep an acknowledgement across that edit.
       entry.saved = null;
@@ -192,10 +202,14 @@ globalThis.qpyodideStorage = (() => {
       if (!entry) return;
       entry.keepCode = keepCode;
       try { entry.handle?.clear(); } finally { entry.keepCode = false; }
+      if (keepCode) entry.handle?.draft?.();
     },
     clearPage() { store()?.clearPage(); },
     clearAll() { store()?.clearCourse(); }
   };
   document.addEventListener("ctm:store-enabled", () => globalThis.qpyodideRefreshStorageUI?.());
+  globalThis.addEventListener?.("storage", event => {
+    if (event.key === MANUAL_KEY || event.key === null) refreshMode();
+  });
   return api;
 })();

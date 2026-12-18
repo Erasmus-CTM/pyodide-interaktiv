@@ -88,6 +88,7 @@ for(const mode of ['cdn','local'])test('nested '+mode+' pages resolve Monaco/SVG
     assert.equal(loader.src,base('monaco-editor')+'min/vs/loader.js');
     const css=[...doc.querySelectorAll('link')].find(n=>n.href===base('monaco-editor')+'min/vs/editor/editor.main.css');
     assert.ok(css);
+    assert.equal(css.dataset.name, 'vs/editor/editor.main', 'Monaco reuses the stylesheet even for relative local URLs');
     for(const tag of [loader,css])assert.equal(tag.getAttribute('crossorigin'),mode==='cdn'?'anonymous':null);
     assert.ok(![...doc.scripts].some(s=>s.src.endsWith('/editor.main.js')), 'AMD loads the editor only after the loader succeeds');
     assert.ok([...doc.scripts].some(s=>s.src===base('font-awesome')+'js/all.min.js'),'SVG kit retained');

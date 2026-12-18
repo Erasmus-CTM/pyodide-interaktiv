@@ -2,6 +2,9 @@
 
 ## Unreleased (2.0.0 with step 8)
 
+- Notebook tools wrap on phones. Screen readers can identify the editor and the prompt from Python. Confirming a character with an input method no longer sends the answer early.
+- Manual saving follows changes in another tab and warns about unsaved edits. A local page loads the editor stylesheet once.
+
 - Stop preserves a notebook after a confirmed interruption with no remaining tasks. Otherwise Python restarts and reruns hidden setup cells, skipping the stopped interactive cell. Old plots return to static images. Reset and Delete stop running code too.
 
 - Reset, Delete and Stop cancel waiting runs. If the editor cannot load, the page explains the problem and disables Run. Retry keeps keyboard focus on the status message.

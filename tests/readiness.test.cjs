@@ -201,6 +201,37 @@ test('B1: Stop on a run that waits for stage 2 ends it; the next start\'s Run wo
   p.w.close();
 });
 
+test('input names the field, waits for text composition and keeps the keyboard position', async t => {
+  const p = page({cells: [CELLS[0]], isolated: true});
+  t.after(() => p.w.close());
+  const [worker] = p.workers;
+  await p.stage1(0);
+  worker.reply({type: 'setup', ok: true});
+  await tick();
+  const sent = [];
+  p.w.mainPyodide.provideInput = value => sent.push(value);
+  p.runButtons()[0].click();
+  await tick();
+  const operationID = worker.posted.find(m => m.type === 'beginOperation').operationID;
+  const {document, KeyboardEvent} = p.w;
+  for (const prompt of ['Your name: ', '']) {
+    worker.reply({type: 'inputRequired', operationID, prompt});
+    const field = document.querySelector('.qpyodide-terminal-input');
+    assert.equal(field.getAttribute('aria-label'), prompt.trim() || 'Python input()');
+    assert.equal(document.activeElement, field);
+    field.value = '東京';
+    for (const composition of [{isComposing: true}, {keyCode: 229}]) {
+      field.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', ...composition}));
+      assert.equal(document.activeElement, field);
+    }
+    field.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}));
+    assert.ok(document.activeElement.matches('.qpyodide-input-echo'));
+  }
+  assert.deepEqual(sent, ['東京', '東京']);
+  worker.answer('runCell', {entries: [], images: []});
+  await tick();
+});
+
 test('isolated Stop ends a run waiting on Retry without cancelling the package load', async t => {
   const p = page({cells: [CELLS[0]], isolated: true});
   t.after(() => p.w.close());

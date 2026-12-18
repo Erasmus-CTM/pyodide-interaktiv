@@ -21,12 +21,14 @@
 .qpyodide-editor .monaco-editor.vs .monaco-editor-background,
 .qpyodide-editor .monaco-editor.vs .overflow-guard,
 .qpyodide-editor .monaco-editor.vs .margin {
-  background-color: #fffde7 !important;
+  background-color: #fffff0 !important;
 }
 
 .qpyodide-editor-toolbar {
   width: 100%;
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
   justify-content: space-between;
   box-sizing: border-box;
   padding: 0.25rem;
@@ -43,6 +45,9 @@
 .qpyodide-editor-toolbar-left-buttons,
 .qpyodide-editor-toolbar-right-buttons {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: 0.25rem;
 }
 
@@ -59,10 +64,9 @@
 }
 
 /* "Savable" state: nothing saved yet, but this cell would persist if the
- * reader typed right now -- deliberately fainter than Saved/Restored so it
- * reads as a passive hint, not an active confirmation. */
+ * reader typed right now. Italics distinguish the hint from a confirmation
+ * without reducing the contrast of the status text. */
 .qpyodide-storage-status.qpyodide-storage-status-savable {
-  opacity: 0.45;
   font-style: italic;
 }
 
@@ -699,6 +703,7 @@ body.quarto-dark .qpyodide-feedback-help {
 /* Row with an input field (Python is waiting on input()) */
 .qpyodide-input-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
   margin: 2px 0;
@@ -712,7 +717,8 @@ body.quarto-dark .qpyodide-feedback-help {
   border-radius: 3px;
   color: inherit;
   padding: 1px 6px;
-  flex: 1;
+  flex: 1 1 10em;
+  min-width: 0;
   max-width: 400px;
   outline: none;
   transition: border-color 0.15s, border-style 0.15s;
@@ -725,8 +731,8 @@ body.quarto-dark .qpyodide-feedback-help {
 
 /* Prompt text to the left of the input field (comes from Python's input("...")) */
 .qpyodide-input-prompt {
-  white-space: pre;
-  flex-shrink: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: inherit;
 }
 

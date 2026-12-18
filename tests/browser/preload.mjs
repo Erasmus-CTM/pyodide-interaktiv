@@ -107,6 +107,24 @@ await check('a page without imports (the default, auto) fetches pyodide_http and
   noErrors(h); await once(h); await h.context.close();
 });
 
+await check('narrow screens keep the notebook controls in view and editors have distinct names', async () => {
+  const h = await ready('none');
+  const page = h.page;
+  await page.locator('.qpyodide-button-codeblock').click();
+  await page.waitForSelector('.qpyodide-extra-codeblock .monaco-editor textarea', {state: 'attached'});
+  const labels = await page.locator('.qpyodide-editor .monaco-editor textarea.inputarea')
+    .evaluateAll(fields => fields.map(field => field.getAttribute('aria-label')));
+  assert.equal(labels.length, 2);
+  assert.match(labels[0], /^Python 1\b/);
+  assert.match(labels[1], /^Python 1\.2\b/);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({width, height: 680});
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('.qpyodide-editor-toolbar button')]
+      .every(button => button.getBoundingClientRect().right <= document.documentElement.clientWidth)));
+  }
+  noErrors(h); await h.context.close();
+});
+
 await check('a numpy page: numpy is fetched in the start stage, matplotlib is not', async () => {
   const h = await ready('numpy');
   assert.deepEqual(h.atReady, names([...START, 'numpy']));

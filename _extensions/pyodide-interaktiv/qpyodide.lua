@@ -780,9 +780,11 @@ local function ensurePyodideSetup()
   end
   -- With COEP credentialless, Chromium refetches cross-origin no-CORS
   -- scripts and styles on each navigation. jsDelivr allows anonymous CORS.
+  -- Monaco identifies an existing stylesheet by its module name or literal
+  -- URL. Local files use a relative URL here and an absolute one in the loader.
   local monacoCORS = ctm.assets.mode() == "cdn" and ' crossorigin="anonymous"' or ''
   quarto.doc.include_text("in-header",
-    '<link rel="stylesheet" href="' .. attribute(ctm.assets.url("monaco-editor", "min/vs/editor/editor.main.css")) .. '"' .. monacoCORS .. ' />\n' ..
+    '<link rel="stylesheet" href="' .. attribute(ctm.assets.url("monaco-editor", "min/vs/editor/editor.main.css")) .. '" data-name="vs/editor/editor.main"' .. monacoCORS .. ' />\n' ..
     '<script src="' .. attribute(ctm.assets.url("font-awesome", "js/all.min.js")) .. '" defer crossorigin="anonymous"></script>')
 
 

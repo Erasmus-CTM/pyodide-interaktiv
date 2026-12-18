@@ -17,11 +17,9 @@
     wrapper.className = "qpyodide-storage-toggle-label"; wrapper.title = title;
     const input = document.createElement("input");
     input.type = "radio"; input.name = "qpyodide-storage-mode";
-    input.checked = root.qpyodideStorage.isManualMode() === manual;
     input.onchange = () => {
       if (!input.checked) return;
       root.qpyodideStorage.setManualMode(manual);
-      root.qpyodideRefreshStorageUI?.();
     };
     wrapper.append(input, document.createTextNode(label)); group.append(wrapper);
     return input;
@@ -29,8 +27,13 @@
   section.append(group);
   function refresh() {
     const enabled = !!root.CTMStore?.enabled();
-    inputs.forEach(input => { input.disabled = !enabled; });
+    const manual = root.qpyodideStorage.isManualMode();
+    inputs.forEach((input, i) => {
+      input.checked = choices[i][0] === manual;
+      input.disabled = !enabled;
+    });
   }
+  document.addEventListener("qpyodide-storage-mode", refresh);
   document.addEventListener("ctm:store-enabled", refresh); refresh();
   const feedback = root.AIFeedback;
   const gear = document.createElement("button"); gear.type = "button";

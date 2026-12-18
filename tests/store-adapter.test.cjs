@@ -81,9 +81,14 @@ const f = fixture(source, {enabled: false}), u = f.unit();
 
 test("manual mode cancels pending auto saves and explicit Save flushes current code", () => {
 const f = fixture(source), u = f.unit(); f.api.attach(u);
+ let drafts = 0;
+ f.handles[0].draft = () => { drafts++; };
+ expect(f.handles[0].options.autoSave(), "initial autosave blocked");
  u.editor.setValue("auto edit"); expect(f.handles[0].changes === 1, "edit not saved");
  f.api.setManualMode(true); expect(f.handles[0].cancels === 1, "manual mode did not cancel pending autosave");
+ expect(!f.handles[0].options.autoSave(), "pending write still permitted");
  u.editor.setValue("manual edit"); expect(f.handles[0].changes === 1, "manual edit autosaved");
+ expect(drafts === 1, "manual edit missing from page status");
  f.api.save("1"); expect(f.handles[0].flushes === 1 && f.records.get("cell").inputs.code === "manual edit", "explicit save lost code");
  u.editor.setValue("starter"); f.api.save("1"); expect(!f.records.has("cell"), "starter persisted");
 });

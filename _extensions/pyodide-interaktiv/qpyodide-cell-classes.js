@@ -790,7 +790,9 @@ class EditorUnit {
     this.storageStatusLabel.hidden = !visible;
     this.storageStatusLabel.style.display = visible ? "" : "none";
     this.storageStatusLabel.classList.toggle("qpyodide-storage-status-savable", savableNow);
-    this.storageStatusLabel.title = savableNow ? QP_L.storageSavableTitle : "";
+    this.storageStatusLabel.title = savableNow
+      ? (globalThis.qpyodideStorage.isManualMode() ? QP_L.storageModeManualTitle : QP_L.storageSavableTitle)
+      : "";
     this.storageStatusLabel.textContent = meaningfullySaved
       ? (justRestored ? QP_L.storageRestoredStatus : QP_L.storageSavedStatus)
       : (savableNow ? QP_L.storageSavableStatus : "");
@@ -885,6 +887,8 @@ class EditorUnit {
           // the original course code stays available via __qpyodideinitialCode
           // below for the Reset button. Never auto-run either way.
           value: thiz.savedCode != null ? thiz.savedCode : thiz.code,
+          // Extra blocks inherit the cell label but have their own number.
+          ariaLabel: "Python " + thiz.uid + (thiz.options.label ? " (" + thiz.options.label + ")" : ""),
           language: "python",
           theme: qpyodideMonacoTheme(),
           automaticLayout: false,
@@ -1206,6 +1210,10 @@ class EditorUnit {
       const inp = document.createElement("input");
       inp.type = "text";
       inp.className = "qpyodide-terminal-input";
+      inp.setAttribute("aria-label", prompt?.trim() || "Python input()");
+      inp.setAttribute("enterkeyhint", "send");
+      inp.setAttribute("autocapitalize", "off");
+      inp.setAttribute("autocorrect", "off");
       inp.setAttribute("autocomplete", "off");
       inp.setAttribute("spellcheck", "false");
       row.appendChild(inp);
@@ -1213,7 +1221,8 @@ class EditorUnit {
       inp.focus();
 
       inp.addEventListener("keydown", (e) => {
-        if (e.key !== "Enter") return;
+        if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
+        e.preventDefault();
         const val = inp.value;
         try { proxy.provideInput(val); } catch (error) {
           inp.setCustomValidity(CTMLocales.table("common", globalThis.qpyodideLang || "en").inputTooLong || String(error.message || error));
@@ -1225,7 +1234,12 @@ class EditorUnit {
         const echo = document.createElement("code");
         echo.className = "qpyodide-output-code-stdout qpyodide-input-echo";
         echo.textContent = val;
+        const focused = document.activeElement === inp;
         inp.replaceWith(echo);
+        if (focused) {
+          echo.tabIndex = -1;
+          echo.focus({preventScroll: true});
+        }
         terminalDiv.appendChild(document.createTextNode("\n"));
         // Hand the value to the worker (wakes Atomics.wait in stdin())
       });
