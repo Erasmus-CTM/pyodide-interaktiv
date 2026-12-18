@@ -17,7 +17,10 @@ registerPlugin(function (api) {
     "def _qpyodide_input(prompt='', _orig=_qbt.input):",
     "    import js",
     "    js._qpyodide_set_prompt(str(prompt))",
-    "    return _orig('')",
+    "    try:",
+    "        return _orig('')",
+    "    except EOFError:",
+    "        raise KeyboardInterrupt from None",
     "_qbt.input = _qpyodide_input",
     "del _qbt, _qpyodide_input"
   ].join("\n");
@@ -220,12 +223,13 @@ registerPlugin(function (api) {
     api.capture.start();
     const pyodide = api.pyodide();
     let resultValue;
+    let interrupted = false;
     let loaded = null;   // the module of a package the safety net loaded
     try {
       await pyodide.loadPackagesFromImports(code);
       await ensurePlotSetup(pyodide);
       await pyodide.globals.set('_qpyodide_exam_output', !!examOutput);
-      resultValue = await pyodide.runPythonAsync(code);
+      resultValue = await pyodide.runPythonAsync(code, true);
     } catch (err) {
       // An uncaught Python exception never goes through the stdout/stderr
       // callbacks above (those only see explicit prints); runPythonAsync
@@ -234,6 +238,10 @@ registerPlugin(function (api) {
       // live stream (see runCode() in qpyodide-cell-classes.js), not from
       // this function's return value, so without this an uncaught exception
       // would silently show nothing at all in the terminal.
+      // Only a genuine interrupt with no outstanding Python tasks is
+      // safe to resume. A returned value, swallowed interrupt or failed
+      // inspection leaves the page to replace the worker on Stop.
+      interrupted = err?.interrupted === true;
       const message = String(err);
       api.capture.push({ message: message, type: "stderr" });
       // lateNote (the localised text with {names}) is set only for "auto". An
@@ -284,6 +292,7 @@ registerPlugin(function (api) {
     }
 
     return {
+      interrupted,
       entries: api.capture.entries(),
       html: html,
       images: images,

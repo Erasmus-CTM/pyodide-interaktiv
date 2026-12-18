@@ -887,7 +887,20 @@ async function workerPlots(worker, container, pickles, options) {
     if (!figure.isConnected) close();
   });
   observer.observe(container, {childList: true});
+  function onRestart(event) {
+    if (event.detail?.proxy === worker) fallback();
+  }
+  function fallback() {
+    close();
+    if (!figure.isConnected) return;
+    const note = document.createElement("p");
+    note.setAttribute("role", "status");
+    note.textContent = QP_L.plotRestart;
+    figure.replaceWith(...(png && !png.isConnected ? [png, note] : [note]));
+  }
+  window.addEventListener("qpyodide-runtime-restart", onRestart);
   function close() {
+    window.removeEventListener("qpyodide-runtime-restart", onRestart);
     observer.disconnect();
     for (const dispose of connections.splice(0)) dispose();
   }
@@ -949,7 +962,7 @@ async function workerPlots(worker, container, pickles, options) {
             receive(await worker.plotEvent("events", {id, events: events.splice(0)}));
           }
         } catch (error) {
-          close();
+          fallback();
           console.warn("qpyodide: plot interaction ended", error);
         } finally { busy = false; }
       }

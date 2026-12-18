@@ -315,7 +315,46 @@ async function init(cfg) {
   await rawRunPythonAsync([
     'import sys as _ctm_sys, types as _ctm_types',
     '_ctm_executor = _ctm_types.ModuleType("_ctm_executor")',
-    'exec("from pyodide.code import eval_code_async\\nasync def run(code, namespace):\\n    try:\\n        return await eval_code_async(code, namespace)\\n    except KeyboardInterrupt:\\n        raise RuntimeError(\\\"Python operation interrupted\\\") from None\\n    except Exception:\\n        raise\\n    except BaseException as error:\\n        raise RuntimeError(str(error)) from None", _ctm_executor.__dict__)',
+    'exec(' + JSON.stringify([
+      'from pyodide.code import eval_code_async',
+      'import asyncio',
+      'async def run(code, namespace, notebook=False):',
+      '    run.interrupted = False',
+      '    run.active = asyncio.current_task()',
+      // WebLoop has no registry for pending timer handles. Track callbacks
+      // only during a notebook cell, restoring the original loop on exit.
+      '    handles = set()',
+      '    if notebook:',
+      '        loop = asyncio.get_running_loop()',
+      '        later = loop.call_later',
+      '        original = vars(loop).get("call_later")',
+      '        def schedule(delay, callback, *args, **kw):',
+      '            def invoke(*values):',
+      '                handles.discard(handle)',
+      '                return callback(*values)',
+      '            handle = later(delay, invoke, *args, **kw)',
+      '            handles.add(handle)',
+      '            return handle',
+      '        loop.call_later = schedule',
+      '    try:',
+      '        return await eval_code_async(code, namespace)',
+      '    except (KeyboardInterrupt, asyncio.CancelledError):',
+      '        current = asyncio.current_task()',
+      '        run.interrupted = (not any(t is not current for t in asyncio.all_tasks())',
+      '                           and all(h.cancelled() for h in handles))',
+      '        raise RuntimeError("Python operation interrupted") from None',
+      '    except Exception:',
+      '        raise',
+      '    except BaseException as error:',
+      '        raise RuntimeError(str(error)) from None',
+      '    finally:',
+      '        run.active = None',
+      '        if notebook:',
+      '            if original is None:',
+      '                del loop.call_later',
+      '            else:',
+      '                loop.call_later = original'
+    ].join('\n')) + ', _ctm_executor.__dict__)',
     '_ctm_sys.modules["_ctm_executor"] = _ctm_executor',
     'del _ctm_sys, _ctm_types, _ctm_executor'
   ].join('\n'));
@@ -323,9 +362,15 @@ async function init(cfg) {
   const borrowedExecutor = executorModule.run;
   const execute = borrowedExecutor.copy ? borrowedExecutor.copy() : borrowedExecutor;
   executorModule.destroy();
-  pyodide.runPythonAsync = async code => {
-    const pending = execute(String(code), pyodide.globals);
+  pyodide.runPythonAsync = async (code, notebook = false) => {
+    const pending = execute(String(code), pyodide.globals, notebook);
     try { return await pending; }
+    catch (error) {
+      // Only Python can distinguish an interrupt from a normal return
+      // and check for tasks that could still write to this namespace.
+      if (error instanceof Error && execute.interrupted === true) error.interrupted = true;
+      throw error;
+    }
     finally { pending?.destroy?.(); }
   };
   self._ctm_set_input_prompt = text => { if (text) pluginAPI.setPrompt(text); };
@@ -959,6 +1004,18 @@ self.onmessage = function(event) {
   const msg = event.data;
   if (msg.type === "setInterrupt" || msg.type === "setInputBuffers") {
     return handleMessage(msg);
+  }
+  if (msg.type === 'cancelAwait') {
+    // A suspended coroutine cannot see SIGINT until Python resumes.
+    // Withdraw that signal before entering Python to cancel its await.
+    // A CPU-bound run handles SIGINT first and leaves nothing to do here.
+    if (msg.operationID === operationID && signalBuffer &&
+        Atomics.compareExchange(signalBuffer, 0, 2, 0) === 2) {
+      try {
+        pyodide.runPython("getattr(__import__('_ctm_executor').run, 'active', None) and __import__('_ctm_executor').run.active.cancel()");
+      } catch (_) { /* The page still has its bounded restart deadline. */ }
+    }
+    return;
   }
   if (msg.type === 'streamAck') {
     if (msg.operationID === operationID) { streamOutstanding = false; flushOutput(); }

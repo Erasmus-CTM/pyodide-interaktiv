@@ -179,6 +179,7 @@ async function qpyodideExecutePython(code, wantPickle, handlers, options = {}) {
       handlers?.onRunning?.();
       const wantImages = globalThis.qpyodideExamOutput ? false : wantPickle;
       const first = await pyodide.runCell(code, wantImages, globalThis.qpyodideExamOutput === true, lateNote);
+      handlers?.onResult?.(first);
       if (!(auto && options.rerun && first.loaded)) return first;
       checkPending();
       return pyodide.runCell(code, wantImages, globalThis.qpyodideExamOutput === true, null);
@@ -823,6 +824,7 @@ class EditorUnit {
    *  otherwise the (now storage-less) edited text would just get saved
    *  right back on the next keystroke, silently undoing the deletion. */
   resetEditorToOriginal() {
+    this.cancelRun?.();
     this.editorRevision++;
     if (this.editor) {
       this.suppressStorageChanges = true;
@@ -1231,7 +1233,11 @@ class EditorUnit {
 
     const common = CTMLocales.table("common", globalThis.qpyodideLang || "en");
     let cancelSlow = () => {}, slowNote = null;
+    let canResume = true; // During preparation no learner code has run.
+    let stopRequested = false;
+    let returnFocus = false;
     const onRunning = () => {
+      canResume = false;
       cancelSlow = MathExerciseRuntime.whenSlow((globalThis.qpyodideStopAfter || 20) * 1000, () => {
         slowNote = document.createElement("div");
         slowNote.setAttribute("role", "status");
@@ -1246,7 +1252,12 @@ class EditorUnit {
       ? QP_L.stopTitle
       : QP_L.stopTitleRestart;
     this.runButton.disabled = false;
-    this.runButton.onclick = () => {
+    this.cancelRun = () => {
+      if (stopRequested) return;
+      stopRequested = true;
+      this.skipAutorun = true;
+      returnFocus = document.activeElement === this.runButton;
+      this.runButton.disabled = true;
       // Mark an open input field as "[Aborted]"
       terminalDiv.querySelectorAll(".qpyodide-input-row").forEach((row) => {
         const aborted = document.createElement("code");
@@ -1254,15 +1265,19 @@ class EditorUnit {
         aborted.textContent = QP_L.aborted;
         row.replaceChildren(aborted);
       });
-      MathExerciseRuntime.stop(common.stopped);
-
+      MathExerciseRuntime.stop(common.stopped, {runtime: proxy, canResume: () => canResume})
+        ?.catch(error => console.warn("qpyodide: restart failed", error));
     };
+    this.runButton.onclick = this.cancelRun;
+    globalThis.qpyodideCancelActive = this.cancelRun;
 
     let text = "";
     try {
       const result = await qpyodideExecutePython(
         code, globalThis.qpyodideCanvasWanted?.(this.options),
-        {onStream, onInputRequired, onRunning, discarded: () => outputRevision !== this.outputRevision}
+        {onStream, onInputRequired, onRunning,
+          onResult: result => { canResume = result.interrupted === true; },
+          discarded: () => outputRevision !== this.outputRevision}
       );
       text = result.text;
       if (outputRevision !== this.outputRevision) return text;
@@ -1285,8 +1300,15 @@ class EditorUnit {
     } catch (err) {
       // Hard abort (worker restart) or worker crash
       evidence = [];
-      if (outputRevision !== this.outputRevision) return '';
-      text = err?.restarted ? QP_L.abortedRestart : err?.cancelled ? common.stopped : String((err && err.message) || err);
+      const restarted = err?.restarted || epoch !== qpyodideRuntimeEpoch;
+      if (outputRevision !== this.outputRevision) {
+        if (restarted) {
+          this.outputCodeDiv.textContent = QP_L.abortedRestart;
+          this.outputCodeDiv.classList.add("has-content");
+        }
+        return '';
+      }
+      text = restarted ? QP_L.abortedRestart : err?.cancelled ? common.stopped : String((err && err.message) || err);
       terminalDiv.querySelectorAll(".qpyodide-input-row").forEach((r) => r.remove());
       const errCode = document.createElement("code");
       errCode.className = "qpyodide-output-code-stderr";
@@ -1300,9 +1322,25 @@ class EditorUnit {
       // After a restart the cells wait for the new start (qpyodideCellsReady).
       this.runButton.innerHTML = globalThis.qpyodideCellsReady ? runButtonHtml : QP_L.runLoading;
       this.runButton.title = QP_L.runTitle;
-      this.runButton.onclick = () => this.runCode(this.getCode());
+      globalThis.qpyodideCancelActive = null;
+      this.cancelRun = null;
+      this.runButton.onclick = event => {
+        // A second click in the same pointer gesture still belongs to Stop.
+        // Keyboard activation and a new single click remain available.
+        if (stopRequested && event?.detail > 1) return;
+        this.skipAutorun = false;
+        return this.runCode(this.getCode());
+      };
       qpyodideExecutionBusy = false;
       qpyodideSetRunButtonsEnabled(true);
+      if (returnFocus) {
+        const restore = () => {
+          if (document.activeElement === document.body && this.runButton.isConnected)
+            this.runButton.focus({preventScroll: true});
+        };
+        if (globalThis.qpyodideCellsReady) restore();
+        else window.addEventListener("qpyodide-cells-ready", restore, {once: true});
+      }
     }
     if (revision === this.feedbackRevision && code === this.getCode()) {
       this.lastRunCode = code;
@@ -1540,7 +1578,7 @@ class InteractiveCell extends BaseCell {
 
   /** autorun option: run the code once after Pyodide has started. */
   async runStartup() {
-    if (this.options.autorun === "true") {
+    if (this.options.autorun === "true" && !this.primaryUnit.skipAutorun) {
       await this.primaryUnit.runCode(this.code, { queued: true });
     }
   }

@@ -157,7 +157,17 @@ function qpyodideStartWorker() {
     initPackages:  QP_L.workerInitPackages,
     extraPackages: QP_L.workerExtraPackages
   },
-  onStatus: (text) => qpyodideUpdateStatusHeaderSpinner(text),
+  // The page toolbar must stop the same run as the cell button.
+  stopActive: () => {
+    if (!globalThis.qpyodideCancelActive) return false;
+    globalThis.qpyodideCancelActive();
+    return true;
+  },
+  // The terminal reports Stop. A run must never replace setup's Retry
+  // button (or Ready) with a permanent loading indicator.
+  onStatus: (text, detail) => {
+    if (!detail?.stopState) qpyodideUpdateStatusHeaderSpinner(text);
+  },
   onFailure: (error) => {
     globalThis.qpyodideCellsReady = false;
     qpyodideSetInteractiveButtonState(QP_L.runLoading, false);

@@ -2,6 +2,8 @@
 
 ## Unreleased (2.0.0 with step 8)
 
+- Stop preserves a notebook after a confirmed interruption with no remaining tasks. Otherwise Python restarts and reruns hidden setup cells, skipping the stopped interactive cell. Old plots return to static images. Reset and Delete stop running code too.
+
 - Reset, Delete and Stop cancel waiting runs. If the editor cannot load, the page explains the problem and disables Run. Retry keeps keyboard focus on the status message.
 - The browser can reuse the editor loader and stylesheet on subsequent pages.
 

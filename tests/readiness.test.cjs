@@ -76,7 +76,7 @@ function page({cells = CELLS, isolated = false, preloadPackages = true, pageList
   });
   for (const file of ['locales/ctm-locale.js', 'locales/common.js', 'locales/pyodide-interaktiv.js', 'locales/ui.js', 'ui/ctm-copy.js', 'runtime/pyodide-worker.js']) w.eval(fs.readFileSync(path.join(libs, file), 'utf8'));
   for (const file of ['qpyodide-locale.js', 'qpyodide-document-status.js', 'qpyodide-worker-plugin.js', 'qpyodide-document-engine-initialization.js']) w.eval(fs.readFileSync(path.join(ext, file), 'utf8'));
-  w.eval(fs.readFileSync(path.join(ext, 'qpyodide-cell-classes.js'), 'utf8') + '\nglobalThis.EditorUnitForTests = EditorUnit;');
+  w.eval(fs.readFileSync(path.join(ext, 'qpyodide-cell-classes.js'), 'utf8') + '\nglobalThis.EditorUnitForTests = EditorUnit; globalThis.storedUnitsForTests = qpyodideStorageUnits;');
   // Everything but Monaco's editor is the real code.
   if (keys || loader !== undefined) {
     w.require = loader === undefined ? (_, ready) => ready ? ready() : {} : loader;
@@ -698,4 +698,89 @@ test('L3: a cell without a Run button is run again, once, by the page when the s
   for (let i = 0; i < 4; i++) await tick();
   assert.equal(worker.posted.filter(m => m.type === 'runCell' && m.code === 'print(6 * 7)').length, 1, 'the learner runs it again');
   p.w.close();
+});
+
+test('Stop skips the interrupted interactive autorun but reruns hidden setup and keeps edits', async t => {
+  const p = page({cells: [
+    {id: 1, code: 'helpers = [42]', options: {context: 'setup', autorun: 'true'}},
+    {id: 2, code: 'long_job()', options: {context: 'interactive', autorun: 'true'}},
+    {id: 3, code: 'print(helpers)', options: {context: 'interactive', autorun: 'true'}}
+  ]});
+  t.after(() => p.w.close());
+  await p.stage1(0);
+  p.workers[0].reply({type: 'setup', ok: true});
+  await tick();
+  p.workers[0].answer('runCell', {entries: [], images: []});
+  await tick();
+  const unit = p.units()[1].primaryUnit;
+  unit.editor.setValue('my_draft = 1');
+  unit.runButton.focus();
+  unit.runButton.click();
+  await tick();
+  await p.stage1(1);
+  p.workers[1].reply({type: 'setup', ok: true});
+  await drain(p.workers[1]);
+  assert.deepEqual(p.runCells(p.workers[1]), ['helpers = [42]', 'print(helpers)']);
+  assert.equal(unit.getCode(), 'my_draft = 1');
+  unit.runButton.click();
+  await tick();
+  assert.equal(p.runCells(p.workers[1]).at(-1), 'my_draft = 1');
+});
+
+for (const interrupted of [true, false]) {
+  test('isolated Stop checks interruption before reusing the notebook (' + interrupted + ')', async t => {
+    const p = page({cells: [CELLS[0]], isolated: true});
+    t.after(() => p.w.close());
+    await p.stage1(0);
+    const [worker] = p.workers;
+    worker.reply({type: 'setup', ok: false, message: 'offline'});
+    await tick();
+    const [run] = p.runButtons();
+    run.click();
+    await tick();
+    const unit = p.units()[0].primaryUnit;
+    unit.editor.setValue('edited = True');
+    run.focus();
+    run.click();
+    worker.answer('runCell', {entries: [], images: [], interrupted});
+    await tick();
+    assert.equal(unit.getCode(), 'edited = True');
+    if (!interrupted) {
+      assert.equal(worker.terminated, true);
+      assert.match(unit.outputCodeDiv.textContent, /Python was restarted/);
+      return;
+    }
+    assert.equal(worker.terminated, false);
+    assert.equal(p.w.document.activeElement, run);
+    run.dispatchEvent(new p.w.MouseEvent('click', {detail: 2}));
+    await tick();
+    assert.equal(p.runCells(worker).length, 1);
+    p.w.document.querySelector('.qpyodide-button-retry').click();
+    worker.reply({type: 'setup', ok: true});
+    await tick();
+    assert.equal(p.status(), p.w.QP_L.engineReady);
+    run.click();
+    await tick();
+    assert.equal(p.runCells(worker).at(-1), 'edited = True');
+  });
+}
+
+for (const action of ['reset', 'delete']) test(action + ' stops the active notebook before clearing its editor', async t => {
+  const p = page({cells: [CELLS[0]]});
+  t.after(() => p.w.close());
+  await p.stage1(0);
+  p.workers[0].reply({type: 'setup', ok: true});
+  await tick();
+  const unit = p.units()[0].primaryUnit;
+  unit.editor.setValue('input()');
+  unit.runButton.click();
+  await tick();
+  if (action === 'delete') {
+    p.w.storedUnitsForTests.push(unit);
+    p.w.qpyodideResetAllStorageUnits();
+  }
+  else unit.resetEditorToOriginal();
+  await tick();
+  assert.equal(p.workers[0].terminated, true);
+  assert.equal(unit.getCode(), CELLS[0].code);
 });

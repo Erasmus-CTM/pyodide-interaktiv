@@ -65,3 +65,33 @@ test('without a readable version, the page setting decides', async () => {
   assert.equal((await boot(undefined, 'html5-canvas')).state.backend, 'html5-canvas');
   assert.equal((await boot(undefined, 'auto')).state.backend, 'webagg');
 });
+
+test('a restarted plot worker leaves the PNG and a rerun instruction, without dead controls', async t => {
+  const {JSDOM} = require('jsdom');
+  const dom = new JSDOM('<div id="plot"><figure>Static image</figure></div>', {runScripts: 'outside-only'});
+  const w = dom.window;
+  t.after(() => w.close());
+  w.QP_L = {canvasBarValueLabel: 'Value', plotRestart: 'Run the cell again.'};
+  w.qpyodideWebAgg = {figure: class {
+    constructor(id, socket, _, parent) {
+      this.format_dropdown = w.document.createElement('button');
+      parent.appendChild(this.format_dropdown);
+      this.imageObj = {src: 'frame', decode: async () => {}};
+      this._toolbar_images = [];
+      this.resizeObserverInstance = {disconnect() {}};
+      socket.onopen = () => {};
+    }
+  }};
+  w.URL.revokeObjectURL = () => {};
+  w.eval(fs.readFileSync(file, 'utf8') + '\nwindow.draw = workerPlots;');
+  const host = w.document.getElementById('plot');
+  const worker = {plotEvent: async action => action === 'init' ? '{"icons":{}}' : '[]'};
+  await w.draw(worker, host, ['plot'], {});
+  const restart = proxy => w.dispatchEvent(new w.CustomEvent('qpyodide-runtime-restart', {detail: {proxy}}));
+  restart({});
+  assert.ok(host.querySelector('button'));
+  restart(worker);
+  assert.equal(host.querySelector('button'), null);
+  assert.equal(host.querySelector('figure').textContent, 'Static image');
+  assert.equal(host.querySelector('[role=status]').textContent, w.QP_L.plotRestart);
+});

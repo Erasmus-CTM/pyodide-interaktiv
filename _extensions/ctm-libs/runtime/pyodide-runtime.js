@@ -1088,7 +1088,9 @@
       Promise.resolve(py.whenIdle()).then(function () { resolve(true); }, function () { resolve(false); });
     }).then(function (idle) {
       clearTimeout(timer);
-      if (!idle) return restart();
+      // Settling a request alone cannot establish that a notebook cell
+      // was interrupted. It may have finished normally or left tasks behind.
+      if (!idle || (options && options.canResume && !options.canResume())) return restart();
       if (typeof py.clearInterrupt === 'function') py.clearInterrupt();
       announce('stopped');
     });

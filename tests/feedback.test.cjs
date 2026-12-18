@@ -92,7 +92,7 @@ test('hard restart preserves the visible Stop error while discarding feedback ev
   const {w,unit,setExecute}=page();const u=unit();let reject;
   setExecute(()=>new Promise((_,r)=>{reject=r;}));const pending=u.runCode(u.getCode());await tick();
   w.dispatchEvent(new w.Event('qpyodide-runtime-restart'));reject(new Error('Stopped; runtime restarted'));
-  await pending;assert.match(u.outputCodeDiv.textContent,/Stopped; runtime restarted/);assert.deepEqual(evidence(u),[]);w.close();
+  await pending;assert.equal(u.outputCodeDiv.textContent,w.QP_L.abortedRestart);assert.deepEqual(evidence(u),[]);w.close();
 });
 test('new Run quietly cancels pending feedback, even with unchanged code',async()=>{
   const {w,F,unit}=page();const u=unit();let finish;
