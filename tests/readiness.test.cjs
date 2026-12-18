@@ -27,7 +27,7 @@ const CELLS = [
 
 // A page as qpyodide.lua writes it: the settings, ctm-libs' catalogue and
 // worker, then this extension's modules in their order.
-function page({cells = CELLS, isolated = false, preloadPackages = true, pageList = null, pageGroups = null, packages = [''], coiOutcome = 'unavailable', initialUI = Promise.resolve(), stopAfter = 20} = {}) {
+function page({cells = CELLS, isolated = false, preloadPackages = true, pageList = null, pageGroups = null, packages = [''], coiOutcome = 'unavailable', initialUI = Promise.resolve(), stopAfter = 20, keys = null} = {}) {
   const dom = new JSDOM('<header id="title-block-header"></header><main>'
     + cells.map(cell => `<div id="qpyodide-insertion-location-${cell.id}"></div>`).join('') + '</main>',
   {url: 'https://course.invalid/page.html', runScripts: 'outside-only'});
@@ -78,7 +78,21 @@ function page({cells = CELLS, isolated = false, preloadPackages = true, pageList
   for (const file of ['qpyodide-locale.js', 'qpyodide-document-status.js', 'qpyodide-worker-plugin.js', 'qpyodide-document-engine-initialization.js']) w.eval(fs.readFileSync(path.join(ext, file), 'utf8'));
   w.eval(fs.readFileSync(path.join(ext, 'qpyodide-cell-classes.js'), 'utf8') + '\nglobalThis.EditorUnitForTests = EditorUnit;');
   // Everything but Monaco's editor is the real code.
-  w.EditorUnitForTests.prototype.initMonaco = function () {
+  if (keys) {
+    w.require = (_, ready) => ready ? ready() : {};
+    w.MathExerciseRuntime.trackInitialUI = promise => promise;
+    w.CTMLayout = {fitEditor() {}};
+    w.monaco = {KeyMod: {Shift: 1, CtrlCmd: 2}, KeyCode: {Enter: 4}, editor: {
+      EndOfLineSequence: {LF: 0}, setTheme() {},
+      create: (_, {value}) => ({
+        getValue: () => value,
+        getModel: () => ({setEOL() {}, getValueInRange: () => 'print(7)'}),
+        getSelection() {}, onDidChangeModelContent() {},
+        onDidFocusEditorText(fn) { this.focus = fn; },
+        addCommand(key, run) { keys[key] = run; }
+      })
+    }};
+  } else w.EditorUnitForTests.prototype.initMonaco = function () {
     let code = this.code;
     this.editor = {getValue: () => code, setValue: value => { code = value; }, __qpyodideinitialCode: code};
   };
@@ -413,6 +427,37 @@ test('IDE stop-after starts after preparation and keeps the immediate Stop contr
   worker.answer('runCell',{entries:[],images:[]});await tick();await tick();
   assert.doesNotMatch(p.w.document.querySelector('.qpyodide-output-code-area').textContent,/Python is still running/);
   p.w.close();
+});
+
+test('keyboard shortcuts during a failed startup leave both notebook cells usable after Retry', async t => {
+  const keys = {};
+  const p = page({keys, cells: [CELLS[0], {id: 5, code: 'print(1)', options: {context: 'interactive'}}]});
+  t.after(() => p.w.close());
+  const first = p.workers[0];
+  const init = first.posted.find(m => m.type === 'init');
+  first.reply({type: 'error', id: init.id, message: 'offline'});
+  await tick();
+  const [a, b] = p.units();
+  const {KeyMod, KeyCode} = p.w.monaco;
+  a.primaryUnit.editor.focus();
+  keys[KeyMod.Shift | KeyCode.Enter]();
+  keys[KeyMod.CtrlCmd | KeyCode.Enter]();
+  await tick();
+  assert.ok(p.runButtons().every(button => button.disabled));
+  const retry = [...p.w.document.querySelectorAll('.ctm-python-status button')].find(b => b.textContent === 'Retry');
+  retry.click();
+  await p.stage1(1);
+  const next = p.workers[1];
+  next.reply({type: 'setup', ok: true});
+  await drain(next);
+  assert.deepEqual(p.runCells(next), []);
+  b.primaryUnit.runButton.click();
+  await drain(next);
+  keys[KeyMod.Shift | KeyCode.Enter]();
+  await drain(next);
+  keys[KeyMod.CtrlCmd | KeyCode.Enter]();
+  await drain(next);
+  assert.deepEqual(p.runCells(next), ['print(1)', CELLS[0].code, 'print(7)']);
 });
 
 test('failed initial startup retries explicitly and keeps one status owner', async () => {

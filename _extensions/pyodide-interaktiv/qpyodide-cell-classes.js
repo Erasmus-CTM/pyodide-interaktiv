@@ -867,14 +867,18 @@ class EditorUnit {
         // example py-exercise) keep their own keys.
         const shortcutContext = typeof thiz.editor.createContextKey === 'function'
           ? (thiz.editor.createContextKey('qpyodideCellEditor', true), 'qpyodideCellEditor') : undefined;
+        // Monaco is usable before Python starts and while Retry is visible.
+        // A shortcut must not take the shared run lock or edit a line then.
+        const canRun = () => !thiz.runButton.disabled && !qpyodideExecutionBusy;
         const addPyodideKeyboardShortCutCommands = () => {
           // Shift+Enter: run the entire cell content
           thiz.editor.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => {
-            thiz.runCode(thiz.editor.getValue());
+            if (canRun()) thiz.runCode(thiz.editor.getValue());
           }, shortcutContext);
   
           // Ctrl/Cmd+Enter: run the selection (or the current line)
           thiz.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+            if (!canRun()) return;
             const selectedText = thiz.editor.getModel()
               .getValueInRange(thiz.editor.getSelection());
   

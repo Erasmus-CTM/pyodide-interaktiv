@@ -2,6 +2,10 @@
 
 ## Unreleased (2.0.0 with step 8)
 
+- Notebook shortcuts now wait until Run is available. Pressing Shift+Enter
+  or Ctrl+Enter during a failed start used to prevent every cell from
+  running after Retry.
+
 - Interactive Matplotlib plots use the notebook worker on Pyodide 0.28
   and later. The first plot no longer starts another Python interpreter.
   Zoom, pan and save wait while a cell runs. Older pins keep the original
