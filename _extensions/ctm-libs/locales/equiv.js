@@ -95,6 +95,10 @@ CTMLocales.add("equiv",
       ],
       "$t": "No more than {max} lines can be added."
     },
+    "pasteTooLong": {
+      "$args": ["max"],
+      "$t": "Nothing was pasted. Each line can have up to {max} characters."
+    },
     "readonly": "The answer is locked.",
     "pasted": {
       "$args": [
@@ -214,6 +218,10 @@ CTMLocales.add("equiv",
         "max"
       ],
       "$t": "Es können höchstens {max} Zeilen hinzugefügt werden."
+    },
+    "pasteTooLong": {
+      "$args": ["max"],
+      "$t": "Es wurde nichts eingefügt. Jede Zeile darf höchstens {max} Zeichen enthalten."
     },
     "readonly": "Die Antwort ist gesperrt.",
     "pasted": {
@@ -335,6 +343,10 @@ CTMLocales.add("equiv",
       ],
       "$t": "Du kan ikke legge til flere enn {max} linjer."
     },
+    "pasteTooLong": {
+      "$args": ["max"],
+      "$t": "Ingenting ble limt inn. Hver linje kan ha opptil {max} tegn."
+    },
     "readonly": "Svaret er låst.",
     "pasted": {
       "$args": [
@@ -454,6 +466,10 @@ CTMLocales.add("equiv",
         "max"
       ],
       "$t": "Du kan ikkje leggje til fleire enn {max} linjer."
+    },
+    "pasteTooLong": {
+      "$args": ["max"],
+      "$t": "Ingenting vart limt inn. Kvar linje kan ha opptil {max} teikn."
     },
     "readonly": "Svaret er låst.",
     "pasted": {

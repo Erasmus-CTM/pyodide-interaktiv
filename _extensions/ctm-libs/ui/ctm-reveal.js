@@ -17,9 +17,17 @@
   'use strict';
   if (window.CTMReveal) return;
 
-  // The course a page belongs to: the site's root path (website pages carry
-  // <meta name="quarto:offset">), else the page's folder (a single file).
+  // The course a page belongs to: the author's `ctm-assessment: storage-key` (the switch
+  // carries it as data-course; the saved-answers manifest has it too), else the site's root
+  // path (website pages carry <meta name="quarto:offset">), else the page's folder (a
+  // single file). The saved answers use the same order.
   function course() {
+    var named = document.querySelector('.ctm-modes[data-course]');
+    if (named && named.getAttribute('data-course')) return named.getAttribute('data-course');
+    try {
+      var manifest = JSON.parse(document.getElementById('ctm-store-manifest').textContent);
+      if (manifest && typeof manifest.course === 'string' && manifest.course) return manifest.course;
+    } catch (error) { /* no manifest on this page */ }
     var meta = document.querySelector('meta[name="quarto:offset"]');
     try {
       return new URL(meta ? meta.getAttribute('content') || './' : './', location.href).pathname;

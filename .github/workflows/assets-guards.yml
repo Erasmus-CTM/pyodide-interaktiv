@@ -3,18 +3,11 @@ name: Pyodide cell asset guards
 on:
   pull_request:
   push:
-    branches: [consolidation/2026-10-step5-assets]
+    branches: [release/1.10, consolidation/2026-10-step5-assets]
   workflow_dispatch:
 
 permissions:
   contents: read
-
-env:
-  # Source-reviewed combined store/assets input; final integration gates remain separate.
-  # Now the ctm-libs commit with the page's package list (API level 4, ctm-libs PR 73), which this
-  # extension needs; the same commit as .github/ctm-libs-source.json (the assets and store changes
-  # are in its history).
-  ASSETS_LIB_REF: eca2fa9825138be1730244748dae321eea8caa94
 
 jobs:
   guards:
@@ -24,10 +17,15 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Read the shipped library commit
+        id: library
+        run: |
+          commit=$(jq -er '.commit | select(test("^[0-9a-f]{40}$"))' .github/ctm-libs-source.json)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           repository: Erasmus-CTM/ctm-libs
-          ref: ${{ env.ASSETS_LIB_REF }}
+          ref: ${{ steps.library.outputs.commit }}
           path: _assets-libs-source
           persist-credentials: false
       - uses: actions/checkout@v7
@@ -45,7 +43,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - name: Verify the bounded library input
+      - name: Verify the shipped library input
+        env:
+          ASSETS_LIB_REF: ${{ steps.library.outputs.commit }}
         run: |
           test "$(git -C _assets-libs-source rev-parse HEAD)" = "$ASSETS_LIB_REF"
           echo "CTM_LIBS_EXTENSION=$GITHUB_WORKSPACE/_assets-libs-source/_extensions/ctm-libs" >> "$GITHUB_ENV"

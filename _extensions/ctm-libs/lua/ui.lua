@@ -1,5 +1,5 @@
 -- Reveals, the lecture/reading switch, embedded pages, links into tabs and
--- the Markdown lint of CTM Assessment pages (ctm.ui; P18, F1, F2). Authors
+-- the Markdown lint of CTM Assessment pages (ctm.ui). Authors
 -- write Markdown only:
 --
 --   ::: {.reading-step title="Gå i dybden: …"}   follows the lecture/reading switch
@@ -243,8 +243,12 @@ return function(ctm)
   -- without JavaScript). The status line gets its role when the script has
   -- written the first text, so loading the page announces nothing.
   local function switch(id)
+    -- The author's storage-key names the course, as for saved answers.
+    local course = ctm.settings.string("ctm-assessment", "storage-key")
+    course = course and pandoc.utils.stringify(course) or ""
     return pandoc.RawBlock("html", table.concat({
-      "<div" .. (id ~= "" and (' id="' .. escape(id) .. '"') or "") .. ' class="ctm-modes" role="group" aria-label="'
+      "<div" .. (id ~= "" and (' id="' .. escape(id) .. '"') or "") .. (course ~= "" and (' data-course="' .. escape(course) .. '"') or "")
+        .. ' class="ctm-modes" role="group" aria-label="'
         .. escape(text("modesLabel")) .. '" hidden>',
       '<button type="button" data-mode="lecture" aria-pressed="true">' .. escape(text("modeLecture")) .. "</button>",
       '<button type="button" data-mode="reading" aria-pressed="false">' .. escape(text("modeReading")) .. "</button>",

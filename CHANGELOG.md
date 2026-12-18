@@ -2,6 +2,8 @@
 
 ## Unreleased (2.0.0 with step 8)
 
+- Install the current notebook from `release/1.10`. The standalone installation now includes the same ctm-libs revision as CTM Assessment.
+
 - Notebook shortcuts now wait until Run is available. Pressing Shift+Enter
   or Ctrl+Enter during a failed start used to prevent every cell from
   running after Retry.

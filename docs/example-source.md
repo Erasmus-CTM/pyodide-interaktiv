@@ -2,7 +2,7 @@
 
 To try the activity first, [open the rendered examples](https://erasmus-ctm.github.io/ctm-assessment/example.html). Choose the **Pyodide** tab.
 
-[Example source — download and open in your editor](https://github.com/Erasmus-CTM/pyodide-interaktiv/blob/feature/shared-feedback-integration/example.qmd).
+[Example source — download and open in your editor](https://github.com/Erasmus-CTM/pyodide-interaktiv/blob/release/1.10/example.qmd).
 On GitHub, select **Download raw file**. Open the saved file in your editor;
 **VS Code** is one option for editing Quarto documents.
 

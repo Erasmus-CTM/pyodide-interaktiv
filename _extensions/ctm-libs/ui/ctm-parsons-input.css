@@ -6,8 +6,13 @@
   --ctm-parsons-gap: 0.5rem;
   box-sizing: border-box; position: relative; max-width: 100%; touch-action: manipulation;
   width: var(--ctm-parsons-width, 100%); height: var(--ctm-parsons-height, auto); aspect-ratio: var(--ctm-parsons-aspect, auto);
-  overflow: auto; padding: 0.25rem;
+  overflow: visible; padding: 0.25rem;
 }
+/* The box grows with its content, so nothing inside it scrolls and the layout button and the help at the top can never scroll out of view
+ * (a box that scrolled itself showed only a sliver of the button once the items were typeset and taller). Only an author's fixed height or
+ * aspect ratio makes it a scrolling box; then the toolbar stays at the top of it. */
+.ctm-parsons[data-sized="true"] { overflow: auto; }
+.ctm-parsons[data-sized="true"] .ctm-parsons-toolbar { position: sticky; top: 0; z-index: 2; background: var(--bs-body-bg, Canvas); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .ctm-parsons { --ctm-parsons-item-bg: #232a33; --ctm-parsons-item-fg: #e8ecf1; --ctm-parsons-border: #6b7686; --ctm-parsons-accent: #6cb2ff; --ctm-parsons-focus: #ffb454; --ctm-parsons-ok: #56d364; --ctm-parsons-bad: #ff7b72; --ctm-parsons-partial: #e3b341; }
 }

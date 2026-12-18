@@ -323,14 +323,14 @@
     return { system: messages.filter(m => m.role === 'system').map(m => text(m.content)).join('\n\n'),
       messages: messages.filter(m => m.role !== 'system').map(m => ({ role: m.role, content: Array.isArray(m.content) ? m.content.map(claudePart) : m.content })) };
   }
-  // Bounds of a reply (P01): maxText characters of answer text (streamed or
+  // Bounds of a reply: maxText characters of answer text (streamed or
   // not; a 16384-token answer is about 65,000) and maxLine characters of one
   // server-sent event line. A stream also ends after idleMs without progress
   // (default: the request's time budget; keep-alive comments and malformed
   // events are no progress) and deadlineMs in all (default: twice the budget).
   const replyLimits = { maxText: 100000, maxLine: 1048576 };
   const memoryCapabilities = new Map();
-  const cacheKey = 'ai-feedback-capabilities-v1';
+  const defaultCacheKey = 'ai-feedback-capabilities-v1';
   function endpoint(config) {
     let url;
     try { url = new URL(config.baseUrl); } catch { throw new FeedbackError('CONFIGURATION', 'Choose an API base URL and model in Feedback settings.'); }
@@ -340,7 +340,7 @@
   }
   function createClient(config = {}, dependencies = {}) {
     const fetcher = dependencies.fetch || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
-    const storage = dependencies.storage;
+    const storage = dependencies.storage, cacheKey = dependencies.cacheKey || defaultCacheKey;
     // kind: '' for the optional thinking body, 'stream' for streamed generation.
     function capabilityKey(kind = '') { return String(config.baseUrl).replace(/\/+$/, '').toLowerCase() + '|' + config.model + (kind ? '|' + kind : ''); }
     function loadCapability(kind) {
@@ -463,7 +463,7 @@
           if (fallback) Object.assign(params, { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
           let message, over = false, stream;
           try {
-            // Same bounds as the chat/completions stream (P01/P02). The idle limit renews
+            // Same bounds as the chat/completions stream. The idle limit renews
             // on each stream event (the SDK drops `ping` before it emits one, so a
             // provider that sends only pings times out as idle), and the reply ends after
             // the deadline in all. The wait is raced against the abort, so a body that
@@ -583,7 +583,7 @@
     }
     return { request: (input, options = {}) => {
       const language = input.feedback?.language;
-      const validate = input.profile === 'mathematics' && ['en', 'de', 'nb'].includes(language)
+      const validate = input.profile === 'mathematics' && ['en', 'de', 'nb', 'nn'].includes(language)
         ? text => ((String(text).match(/[\u0400-\u052f\u0590-\u05ff\u0600-\u06ff\u0750-\u077f\u0900-\u097f\u0e00-\u0e7f\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/g) || []).length >= 3
           ? 'Return the requested feedback entirely in ' + language + '.' : '') : undefined;
       return complete(buildMessages(input), {validate, ...options});

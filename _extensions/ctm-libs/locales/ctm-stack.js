@@ -81,8 +81,23 @@ CTMLocales.add("ctm-stack",
     "matrixRemoveColumn": "Remove column",
     "emptyMatrix": "Empty matrix",
     "matrixSizeControls": "Matrix size controls",
+    "matrixRow": "Row",
+    "matrixColumn": "Column",
+    "matrixCellStatus": {
+      "$t": "Row {row}, column {column}",
+      "$args": [
+        "row",
+        "column"
+      ]
+    },
+    "statusCorrect": "correct",
+    "statusDependent": "depends on the others",
+    "statusPartial": "partly correct",
+    "statusIncorrect": "not correct",
+    "statusInvalid": "not a valid entry",
+    "statusError": "could not be checked",
     "matrixCell": {
-      "$t": "{name}, Rows {row}, Columns {column}",
+      "$t": "{name}, row {row}, column {column}",
       "$args": [
         "name",
         "row",
@@ -155,7 +170,7 @@ CTMLocales.add("ctm-stack",
         "reason"
       ]
     },
-    "newVariant": "New variant",
+    "newVariant": "Try another version",
     "unapprovedVariant": "Not approved",
     "variantProposal": "Proposed variant",
     "confirmNewVariant": "Replace your filled answers with a new variant?",
@@ -231,6 +246,21 @@ CTMLocales.add("ctm-stack",
     "matrixRemoveColumn": "Fjern kolonne",
     "emptyMatrix": "Tom matrise",
     "matrixSizeControls": "Kontroller for matrisestørrelse",
+    "matrixRow": "Rad",
+    "matrixColumn": "Kolonne",
+    "matrixCellStatus": {
+      "$t": "Rad {row}, kolonne {column}",
+      "$args": [
+        "row",
+        "column"
+      ]
+    },
+    "statusCorrect": "riktig",
+    "statusDependent": "er avhengig av de andre",
+    "statusPartial": "delvis riktig",
+    "statusIncorrect": "ikke riktig",
+    "statusInvalid": "ikke en gyldig inntasting",
+    "statusError": "kunne ikke kontrolleres",
     "matrixCell": {
       "$t": "{name}, rad {row}, kolonne {column}",
       "$args": [
@@ -305,7 +335,7 @@ CTMLocales.add("ctm-stack",
         "reason"
       ]
     },
-    "newVariant": "Ny variant",
+    "newVariant": "Prøv en annen versjon",
     "unapprovedVariant": "Ikke godkjent",
     "variantProposal": "Foreslått variant",
     "confirmNewVariant": "Erstatt svarene du har fylt ut med en ny variant?",
@@ -381,6 +411,21 @@ CTMLocales.add("ctm-stack",
     "matrixRemoveColumn": "Fjern kolonne",
     "emptyMatrix": "Tom matrise",
     "matrixSizeControls": "Kontrollar for matrisestorleik",
+    "matrixRow": "Rad",
+    "matrixColumn": "Kolonne",
+    "matrixCellStatus": {
+      "$t": "Rad {row}, kolonne {column}",
+      "$args": [
+        "row",
+        "column"
+      ]
+    },
+    "statusCorrect": "rett",
+    "statusDependent": "er avhengig av dei andre",
+    "statusPartial": "delvis rett",
+    "statusIncorrect": "ikkje rett",
+    "statusInvalid": "ikkje ei gyldig inntasting",
+    "statusError": "kunne ikkje kontrollerast",
     "matrixCell": {
       "$t": "{name}, rad {row}, kolonne {column}",
       "$args": [
@@ -455,7 +500,7 @@ CTMLocales.add("ctm-stack",
         "reason"
       ]
     },
-    "newVariant": "Ny variant",
+    "newVariant": "Prøv ein annan versjon",
     "unapprovedVariant": "Ikkje godkjend",
     "variantProposal": "Føreslått variant",
     "confirmNewVariant": "Byt ut svara du har fylt ut med ein ny variant?",
@@ -531,6 +576,21 @@ CTMLocales.add("ctm-stack",
     "matrixRemoveColumn": "Spalte entfernen",
     "emptyMatrix": "Leere Matrix",
     "matrixSizeControls": "Matrixgrößensteuerung",
+    "matrixRow": "Zeile",
+    "matrixColumn": "Spalte",
+    "matrixCellStatus": {
+      "$t": "Zeile {row}, Spalte {column}",
+      "$args": [
+        "row",
+        "column"
+      ]
+    },
+    "statusCorrect": "richtig",
+    "statusDependent": "hängt von den anderen ab",
+    "statusPartial": "teilweise richtig",
+    "statusIncorrect": "nicht richtig",
+    "statusInvalid": "keine gültige Eingabe",
+    "statusError": "konnte nicht geprüft werden",
     "matrixCell": {
       "$t": "{name}, Zeile {row}, Spalte {column}",
       "$args": [
@@ -605,7 +665,7 @@ CTMLocales.add("ctm-stack",
         "reason"
       ]
     },
-    "newVariant": "Neue Variante",
+    "newVariant": "Andere Version ausprobieren",
     "unapprovedVariant": "Nicht freigegeben",
     "variantProposal": "Vorgeschlagene Variante",
     "confirmNewVariant": "Die ausgefüllten Antworten durch eine neue Variante ersetzen?",
@@ -681,6 +741,21 @@ CTMLocales.add("ctm-stack",
     "matrixRemoveColumn": "Ta bort kolumn",
     "emptyMatrix": "Tom matris",
     "matrixSizeControls": "Kontroller för matrisstorlek",
+    "matrixRow": "Rad",
+    "matrixColumn": "Kolumn",
+    "matrixCellStatus": {
+      "$t": "Rad {row}, kolumn {column}",
+      "$args": [
+        "row",
+        "column"
+      ]
+    },
+    "statusCorrect": "rätt",
+    "statusDependent": "beror på de andra",
+    "statusPartial": "delvis rätt",
+    "statusIncorrect": "inte rätt",
+    "statusInvalid": "ingen giltig inmatning",
+    "statusError": "kunde inte kontrolleras",
     "matrixCell": {
       "$t": "{name}, rad {row}, kolumn {column}",
       "$args": [
@@ -755,7 +830,7 @@ CTMLocales.add("ctm-stack",
         "reason"
       ]
     },
-    "newVariant": "Ny variant",
+    "newVariant": "Prova en annan version",
     "unapprovedVariant": "Inte godkänd",
     "variantProposal": "Föreslagen variant",
     "confirmNewVariant": "Ersätt dina ifyllda svar med en ny variant?",
@@ -831,6 +906,21 @@ CTMLocales.add("ctm-stack",
     "matrixRemoveColumn": "Fjern kolonne",
     "emptyMatrix": "Tom matrix",
     "matrixSizeControls": "Kontroller til matrixstørrelse",
+    "matrixRow": "Række",
+    "matrixColumn": "Kolonne",
+    "matrixCellStatus": {
+      "$t": "Række {row}, kolonne {column}",
+      "$args": [
+        "row",
+        "column"
+      ]
+    },
+    "statusCorrect": "korrekt",
+    "statusDependent": "afhænger af de andre",
+    "statusPartial": "delvist korrekt",
+    "statusIncorrect": "ikke korrekt",
+    "statusInvalid": "ikke en gyldig indtastning",
+    "statusError": "kunne ikke kontrolleres",
     "matrixCell": {
       "$t": "{name}, række {row}, kolonne {column}",
       "$args": [
@@ -905,7 +995,7 @@ CTMLocales.add("ctm-stack",
         "reason"
       ]
     },
-    "newVariant": "Ny variant",
+    "newVariant": "Prøv en anden version",
     "unapprovedVariant": "Ikke godkendt",
     "variantProposal": "Foreslået variant",
     "confirmNewVariant": "Erstat dine udfyldte svar med en ny variant?",

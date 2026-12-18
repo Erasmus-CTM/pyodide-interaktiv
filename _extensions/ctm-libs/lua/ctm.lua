@@ -27,7 +27,7 @@ end
 -- The identity of an installation's code: sha1 over every regular file of
 -- it (relative paths and bytes, sorted by path; CRLF read as LF), in every
 -- folder, without dotfiles (.DS_Store) and dot folders. Two installations of
--- one version can still differ (B1 of the 30 Oct audit: an edited or older
+-- one version can still differ (an edited or older
 -- copy under the same version), also outside lua/ (feedback/, runtime/, ui/,
 -- locales/, read-settings.ts). Computed only when two installations meet.
 local function codeDigest(folder)

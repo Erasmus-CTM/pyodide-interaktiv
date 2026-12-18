@@ -17,7 +17,16 @@ return {
     if feedback then feedback.flush() end
     if ctm then
       doc = ctm.ui.finalize(doc)
-      return ctm.progress.cleanup(doc)
+      doc = ctm.progress.cleanup(doc)
+      -- ctm-assessment: strict: true: a warning of any CTM filter stops the render.
+      local warnings = ctm.settings.strictWarnings()
+      if warnings and #warnings > 0 then
+        local lines = {}
+        for index, message in ipairs(warnings) do lines[index] = "  - " .. message:gsub("\n", "\n    ") end
+        ctm.fail("ctm-assessment: strict: true stops the render, because the CTM filters gave " .. #warnings
+          .. (#warnings == 1 and " warning" or " warnings") .. ":\n" .. table.concat(lines, "\n")
+          .. "\nFix them, or remove `strict: true` to build with warnings.")
+      end
     end
     return doc
   end},

@@ -101,16 +101,43 @@
   function key(id) { configure(); return pagePrefix + encodeURIComponent(id); }
   function future(record) { return record && Number.isInteger(record.v) && record.v > 1; }
   function cancel(entry) { clearTimeout(entry.timer); entry.timer = null; }
-  // The store owns entry scope; adapters only discard cached persistence state.
+  // A successful write elsewhere on the page cannot resolve this warning.
+  function sizeWarning(entry, tooLarge) {
+    if (!!entry.tooLarge === tooLarge) return;
+    entry.tooLarge = tooLarge;
+    if (tooLarge) {
+      announce('recordTooLarge', 'This answer is too large to save. Copy it before leaving the page.');
+      var element = entry.options.element;
+      if (element && element.appendChild) {
+        var note = entry.sizeNote = document.createElement('p');
+        note.className = 'ctm-save-warning';
+        note.setAttribute('role', 'status');
+        element.appendChild(note);
+        note.textContent = messages.recordTooLarge;
+      }
+    } else {
+      if (entry.sizeNote) { entry.sizeNote.remove(); entry.sizeNote = null; }
+      if (!entries.some(function (other) { return other.tooLarge; })) {
+        var status = document.querySelector('.ctm-save-status');
+        if (status && status.textContent === messages.recordTooLarge) status.textContent = '';
+        delete messages.recordTooLarge;
+        updateBar();
+      }
+    }
+  }
+  // Invalidating a cached result (including a write from another tab) does
+  // not remove an oversized draft from this tab's editor.
   function forget(entry) {
     cancel(entry); entry.lastResult = null; entry.lastChecked = null; entry.outdated = false;
     if (entry.options.forget) entry.options.forget();
   }
+  function resetEntry(entry) {
+    forget(entry);
+    sizeWarning(entry, false);
+    if (entry.options.clear) entry.options.clear();
+  }
   function resetEntries() {
-    entries.forEach(function (entry) {
-      forget(entry);
-      if (entry.options.clear) entry.options.clear();
-    });
+    entries.forEach(resetEntry);
   }
   function localReadable() {
     try { return typeof window.localStorage.length === 'number'; } catch (error) { return false; }
@@ -145,8 +172,8 @@
         delete memory.localStorage[key(entry.id)]; delete dirty.localStorage[key(entry.id)];
         storage('sessionStorage', 'remove', key(entry.id));
       }
-      forget(entry);
-      if (command.reset === true && entry.options.clear) entry.options.clear();
+      if (command.reset === true) resetEntry(entry);
+      else forget(entry);
       if (command.scope === 'exercise') emit('ctm:store-clear', {
         course: course, page: page, id: entry.id, runtimeId: entry.runtimeId, component: entry.options.component
       });
@@ -218,7 +245,11 @@
     var variant = current(entry), pending = proposal(entry);
     if (inputs === null || inputs === undefined) {
       entry.lastResult = null;
-      if (!variant && !pending) return remove(name);
+      if (!variant && !pending) {
+        var removed = remove(name);
+        if (removed) { savedHere = true; sizeWarning(entry, false); updateBar(); }
+        return removed;
+      }
       inputs = {}; // An untouched answer still retains its selected variant.
     }
     var record = {v: 1, component: entry.options.component, saved: new Date().toISOString(), inputs: inputs};
@@ -228,15 +259,18 @@
       record.seen = Array.from(new Set([].concat(entry.options.seen ? entry.options.seen() : previous && previous.seen || [],
         variant ? [variant.n] : ['proposal:' + pending.id])));
     } else record.source = entry.options.source;
+    if (entry.grader && entry.options.component === 'math-exercise' && Array.isArray(inputs.generated)) {
+      record.practiceGrader = entry.grader;
+    }
     if (entry.lastResult) record.result = entry.lastResult;
     var serialized;
     try { serialized = JSON.stringify(record); } catch (error) { return false; }
     if (new TextEncoder().encode(serialized).length > LIMIT) {
-      announce('recordTooLarge', 'This answer is too large to save. Copy it before leaving the page.');
+      sizeWarning(entry, true);
       return false;
     }
     var persisted = put(name, serialized);
-    if (persisted) { savedHere = true; updateBar(); }
+    if (persisted) { savedHere = true; sizeWarning(entry, false); updateBar(); }
     return persisted;
   }
   function valid(record, component) {
@@ -253,9 +287,21 @@
     entry.runtimeExplicit = !!explicitRuntime;
     entry.runtimeId = explicitRuntime || options.id;
     var declared = (config.exercises || []).find(function (item) { return item.runtimeId && item.runtimeId === entry.runtimeId; });
+    var grader = entry.grader = declared && declared.grader;
     if (declared) entry.id = declared.id || '';
     entries.forEach(function (other) { if (entry.id && other.id === entry.id) entry.duplicate = other.duplicate = true; });
     entries.push(entry);
+    // Practice answers have their own marks inside the input snapshot.
+    // Remove old verdicts before any adapter sees or re-saves that snapshot.
+    function practice(record) {
+      if (grader && options.component === 'math-exercise' && record.practiceGrader !== grader &&
+          Array.isArray(record.inputs.generated)) {
+        record.inputs.generated.forEach(function (child) {
+          if (child && typeof child === 'object') child.result = null;
+        });
+      }
+      return record;
+    }
     function restore() {
       cancel(entry);
       if (!writable(entry)) return {state: 'disabled'};
@@ -274,6 +320,7 @@
         });
       }
       if (!valid(record, options.component)) return {state: 'empty'};
+      practice(record);
       entry.lastResult = record.result || null; entry.lastChecked = entry.lastResult;
       var state = 'restored', selected = null;
       if (record.variant || record.proposal) {
@@ -289,8 +336,10 @@
           state = selected ? 'changed' : 'withdrawn';
         }
       } else if (current(entry) || record.source !== options.source) state = 'changed';
-      entry.outdated = state !== 'restored';
-      if (entry.outdated) entry.lastResult = null;
+      // Keep the original grade and its revision together for history,
+      // even when a variant choice or a page flush writes the answer again.
+      entry.outdated = state !== 'restored' || !!(record.result && grader && record.result.grader !== grader);
+      if (state !== 'restored') entry.lastResult = null;
       var outcome = {state: state, record: clone(record), variant: selected || null, outdated: entry.outdated};
       if (state === 'restored') options.write(clone(record.inputs), outcome);
       emit('ctm:store-restore', {component: options.component, id: entry.id, runtimeId: entry.runtimeId, state: state, answered: options.hasAnswer ? !!options.hasAnswer(record.inputs) : hasAnswer(record.inputs), result: record.result || null, outdated: outcome.outdated});
@@ -319,6 +368,7 @@
       if (detail.status !== 'invalid') {
         entry.outdated = false;
         entry.lastResult = {score: detail.score, status: detail.status, at: new Date().toISOString()};
+        if (grader) entry.lastResult.grader = grader;
         entry.lastChecked = entry.lastResult;
       }
       save(entry, options.read());
@@ -335,8 +385,7 @@
     function clear() {
       var durable = entry.id ? remove(key(entry.id)) : true;
       if (entry.id) storage('sessionStorage', 'remove', key(entry.id));
-      forget(entry);
-      if (options.clear) options.clear();
+      resetEntry(entry);
       if (entry.id && !sendClear('exercise', entry.id, entry.runtimeExplicit ? entry.runtimeId : undefined, options.component, true)) durable = false;
       if (!durable) clearFailure();
       emit('ctm:store-clear', {course: course, page: page, id: entry.id, runtimeId: entry.runtimeId, durable: durable});
@@ -348,7 +397,7 @@
       if (!entry.id || entry.duplicate) return null;
       var kind = writable(entry) ? 'localStorage' : 'sessionStorage';
       var record = parse(storage(kind, 'get', key(entry.id)));
-      return valid(record, options.component) && (record.variant || record.proposal) ? clone(record) : null;
+      return valid(record, options.component) && (record.variant || record.proposal) ? clone(practice(record)) : null;
     }
     function choice(state) {
       if (!entry.id || entry.duplicate) return false;
@@ -373,13 +422,14 @@
       // A deliberate switch must discard its old answer/result cache too.
       var sameIdentity = oldIdentity && oldIdentity.hash === chosen.hash &&
         (unambiguousContent || ((Number.isSafeInteger(oldIdentity.n) && Number.isSafeInteger(chosen.n)) ? oldIdentity.n === chosen.n : oldIdentity.id === chosen.id));
-      if (!sameIdentity) forget(entry);
+      if (!sameIdentity) { forget(entry); sizeWarning(entry, false); }
       var record = {v: 1, component: options.component, saved: new Date().toISOString(), inputs: {},
         variant: variant ? {n: variant.n, id: variant.id, hash: variant.hash} : null,
         seen: Array.from(new Set(state.seen.concat(variant ? variant.n : 'proposal:' + pending.id)))};
       if (isProposal) record.proposal = {id: pending.id, hash: pending.hash};
       if (kind === 'localStorage' && valid(previous, options.component) && sameIdentity) {
         record.inputs = previous.inputs;
+        if (previous.practiceGrader) record.practiceGrader = previous.practiceGrader;
         if (previous.result) record.result = previous.result;
       }
       return storage(kind, 'set', name, JSON.stringify(record));
@@ -408,6 +458,7 @@
       enabled() ? text('savingNotice', 'Your answers are saved only in this browser.') : text('savingOffNotice', 'Saving is off on this device for this course.');
     if (compactNotice) compactNotice.textContent = failed.localStorage ? text('storageUnavailable', 'Saving is unavailable. Your answers are kept in memory for this page only.') :
       config.save === false || !enabled() ? text('notSaving', 'Answers aren’t being saved') :
+      messages.recordTooLarge ? messages.recordTooLarge :
       savedHere && !entries.some(function (entry) { return entry.timer; }) ? text('savedLocal', 'Saved in this browser') : text('savingLocal', 'Saving in this browser');
   }
   function start() {

@@ -33,7 +33,7 @@
     var page = options.page !== undefined ? String(options.page) : store && store.page;
     if (page === undefined) throw new Error('Variant selection needs the shared page identity.');
     var ranked = variants.map(function (variant) {
-      // B2: a variable rename can change id, but never the student's ranking.
+      // A variable rename can change id, but never the student's ranking.
       return {variant: variant, score: score(JSON.stringify([seed, page, options.label, choiceKey(variant)]))};
     }).sort(function (a, b) { return a.score === b.score ? String(choiceKey(a.variant)).localeCompare(String(choiceKey(b.variant))) : a.score > b.score ? -1 : 1; })
       .map(function (item) { return item.variant; });

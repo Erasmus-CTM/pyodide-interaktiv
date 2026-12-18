@@ -8,7 +8,7 @@ return function(ctm)
   local M = {}
 
   local NAME = "ctm-checkers"
-  local INSTALL = "quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.tar.gz"
+  local INSTALL = "quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-assessment.zip"
 
   local manifests = {}
 

@@ -242,7 +242,9 @@ async function init(cfg) {
   if (timing.installCeiling !== undefined) INSTALL_CEILING = timing.installCeiling;
   // Translated status texts come along from the main thread
   const msg = config.messages || {};
-  const mod = await import(config.indexURL + "pyodide.mjs");
+  // Each worker evaluates its own pair of modules. The pinned loader
+  // uses the existing factory when pyodide.asm.js has already run.
+  const mod = config.shareFiles ? await distributionModules() : await import(config.indexURL + "pyodide.mjs");
 
   postStatus(msg.loading || "Loading Python (Pyodide) ...");
   pyodide = await mod.loadPyodide({
@@ -487,7 +489,31 @@ const verified = new Map();   // URL -> Uint8Array, until installed
 // download: it forces the file to be completed now and gets the bytes, so
 // nothing is downloaded twice.
 const plan = new Map();
+// Grading workers share only immutable distribution files. A new port
+// per request lets replies arrive while init or loadPackage owns the queue.
 const networkFetch = globalThis.fetch;
+async function distributionModules() {
+  async function load(name) {
+    const file = await pageFile(config.indexURL + name);
+    const url = URL.createObjectURL(await file.blob());
+    try { return await import(url); }
+    finally { URL.revokeObjectURL(url); }
+  }
+  const [mod] = await Promise.all([load("pyodide.mjs"), load("pyodide.asm.js")]);
+  return mod;
+}
+async function pageFile(url) {
+  const channel = new MessageChannel();
+  try {
+    const reply = await new Promise((resolve, reject) => {
+      channel.port1.onmessage = event => resolve(event.data);
+      channel.port1.onmessageerror = reject;
+      self.postMessage({type: "distributionFile", url, port: channel.port2}, [channel.port2]);
+    });
+    if (reply.error) throw new Error(reply.error);
+    return new Response(reply.blob);
+  } finally { channel.port1.close(); }
+}
 async function shared(file) {
   file.forced = true;
   changed();
@@ -511,7 +537,13 @@ globalThis.fetch = function(input, init) {
     return Promise.resolve(new Response(bytes, { status: 200, headers: { "Content-Type": "application/octet-stream" } }));
   }
   const file = plan.get(url);
-  if (file) return shared(file).then(response => response || networkFetch(input, init));
+  if (file) return shared(file).then(response => response ||
+    (config.shareFiles ? pageFile(url) : networkFetch(input, init)));
+  if (config && config.shareFiles && url.startsWith(config.indexURL) &&
+      (!input.method || input.method === "GET") && (!init || !init.method || init.method === "GET") &&
+      /^(pyodide[.]asm[.]wasm|python_stdlib[.]zip|pyodide-lock[.]json|[a-zA-Z0-9_.+-]+[.](whl|zip|tar))$/.test(url.slice(config.indexURL.length))) {
+    return pageFile(url);
+  }
   return networkFetch(input, init);
 };
 // Verified bytes can be kept for the next page (secure contexts).
@@ -668,6 +700,14 @@ async function step(file) {
     file.started = true;
     const kept = await cachedWheel(file.url);
     if (kept && await holdVerified(file.url, kept, file.sha256)) { file.done = true; return; }
+    if (config.shareFiles) {
+      const bytes = new Uint8Array(await (await pageFile(file.url)).arrayBuffer());
+      // The page used fetch integrity even on plain HTTP.
+      verified.set(file.url, bytes);
+      if (keepsWheels()) await keepWheel(file.url, bytes);
+      file.done = true;
+      return;
+    }
     // HEAD negotiates the same representation without asking a decoder to
     // consume an incomplete gzip/Brotli stream. Unsupported HEAD falls back
     // to whole-file prefetch, which retains the same lock-file verification.

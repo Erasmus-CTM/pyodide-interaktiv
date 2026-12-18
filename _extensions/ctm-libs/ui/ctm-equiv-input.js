@@ -43,6 +43,7 @@
     added: function (n) { return 'Line ' + n + ' added.'; }, copied: function (n, from) { return 'Line ' + n + ' added, a copy of line ' + from + '.'; },
     removed: function (n) { return 'Line ' + n + ' removed.'; }, lastLine: 'The last line cannot be removed.',
     tooManyLines: function (max) { return 'No more than ' + max + ' lines can be added.'; },
+    pasteTooLong: function (max) { return 'Nothing was pasted. Each line can have up to ' + max + ' characters.'; },
     readonly: 'The answer is locked.', pasted: function (count) { return count + ' lines pasted.'; },
     wholeAnswer: 'About the whole answer:',
     tagAND: 'and', tagOR: 'or', tagNOT: 'not', tagNAND: 'nand', tagNOR: 'nor', tagXOR: 'xor', tagXNOR: 'xnor', tagIMPLIES: 'implies', tagLET: 'Let',
@@ -94,7 +95,7 @@
     if (spec.lines !== undefined && spec.lines !== null) out.lines = readLines(spec.lines, out.maxLines);
     return out;
   }
-  function readLines(value, max) {
+  function readLines(value, max, draft) {
     var list = typeof value === 'string' ? value.split(/\r\n|\r|\n/) : value;
     if (!Array.isArray(list)) fail('the lines are text or a list of text');
     var total = 0, rows = list.map(function (line) {
@@ -103,7 +104,9 @@
       total += line.length + 1;
       return line;
     });
-    if (total > LIMITS.chars + 1) fail('the answer is too long');
+    // A draft can fill a 64 KiB saved record before the learner shortens it
+    // for checking. Keep the original limit for authored and ordinary writes.
+    if (total > (draft ? 64 * 1024 : LIMITS.chars) + 1) fail('the answer is too long');
     if (rows.length > max) fail('too many lines');
     return rows.length ? rows : [''];
   }
@@ -268,10 +271,15 @@
           var at = indexOf(row), input = row.input;
           var head = input.value.slice(0, input.selectionStart || 0), tail = input.value.slice(input.selectionEnd || 0);
           if (rows.length - 1 + pieces.length > spec.maxLines) { announce(labels.tooManyLines(spec.maxLines)); return; }
-          if (pieces.some(function (p) { return p.length > LIMITS.lineChars; })) return;
-          input.value = (head + pieces[0]).slice(0, LIMITS.lineChars);
-          for (var i = 1; i < pieces.length; i++) insertRow(at + i, pieces[i] + (i === pieces.length - 1 ? tail : ''), 'add', 0);
-          if (pieces.length === 1) input.value = (head + pieces[0] + tail).slice(0, LIMITS.lineChars);
+          // Include the text outside the selection before checking the size.
+          // A programmatic value can exceed the box's maxlength.
+          pieces[0] = head + pieces[0];
+          pieces[pieces.length - 1] += tail;
+          if (pieces.some(function (p) { return p.length > LIMITS.lineChars; })) {
+            announce(labels.pasteTooLong(LIMITS.lineChars)); return;
+          }
+          input.value = pieces[0];
+          for (var i = 1; i < pieces.length; i++) insertRow(at + i, pieces[i], 'add', 0);
           announce(labels.pasted(pieces.length));
           rows[at + pieces.length - 1].input.focus();
           changed('paste', { row: at + 1 });
@@ -364,13 +372,24 @@
         announce(spoken);
         return true;
       }
-      function write(value) {
+      function write(value, settings) {
         alive();
-        var lines = readLines(value, spec.maxLines);
+        var lines = readLines(value, spec.maxLines, settings && settings.silent === true);
         rows.forEach(function (row) { list.removeChild(row.li); });
         rows = [];
         lines.forEach(function (text) { var row = makeRow(text); rows.push(row); list.appendChild(row.li); });
         renumber();
+        // Restoring a draft replaces any old validation without requesting
+        // another check, announcing an edit or leaving the editor busy.
+        if (settings && settings.silent) {
+          seq++;
+          validated = null;
+          general.textContent = ''; general.removeAttribute('data-stale');
+          wrap.setAttribute('data-state', 'none'); wrap.removeAttribute('aria-busy');
+          if (liveTimer !== null) { win.clearTimeout(liveTimer); liveTimer = null; }
+          live.textContent = '';
+          return;
+        }
         changed('write');
       }
       function setReadonly(flag) {

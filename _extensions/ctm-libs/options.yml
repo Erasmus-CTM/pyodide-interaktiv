@@ -1,0 +1,209 @@
+# The settings that ctm-libs reads: the `ai-feedback:` and `ctm-assessment:` sections.
+# This is the one list. The documentation tables are generated from it, and
+# tests/test_options.py fails when the code and this file disagree.
+#
+# where: settings   a key under `<section>:` in _quarto.yml, a profile, _metadata.yml or a page
+# also-in           the other sections where the key can be written too; the nearest spelling wins
+component: ctm-libs
+options:
+  # ---- ctm-assessment: settings for the whole package ----------------------------------
+  - key: stop-after
+    where: settings
+    section: ctm-assessment
+    also-in: [math-exercise, py-exercise, stack, pyodide]
+    type: number
+    default: 20
+    description: Seconds a check may run before students get a Stop button.
+    example: "stop-after: 30"
+  - key: lang
+    where: settings
+    section: ctm-assessment
+    also-in: [math-exercise, py-exercise, stack, pyodide]
+    type: string
+    description: Language of buttons and messages, such as en, de or nb. Without it, the page's language is used. A form such as de-CH uses de, nn uses nb where Nynorsk is missing, and other languages without a translation use English.
+    example: "lang: nb"
+  - key: save
+    where: settings
+    section: ctm-assessment
+    also-in: [math-exercise, py-exercise, stack, pyodide]
+    type: choice
+    values: [answers, none]
+    default: answers
+    description: Whether students' answers stay in their browser, so they are still there after a reload.
+    example: "save: none"
+  - key: tab-links
+    where: settings
+    section: ctm-assessment
+    type: boolean
+    default: true
+    description: Lets a link to an element inside a tab or a reveal open the tab or reveal first.
+    example: "tab-links: false"
+  - key: modes
+    where: settings
+    section: ctm-assessment
+    type: boolean
+    default: true
+    description: Shows the switch between lecture and reading mode on pages with reading steps.
+    example: "modes: false"
+  - key: markdown-lint
+    where: settings
+    section: ctm-assessment
+    type: boolean
+    default: false
+    description: Warns when a page uses raw HTML that has a Markdown form.
+    example: "markdown-lint: true"
+  - key: progress
+    where: settings
+    section: ctm-assessment
+    type: boolean
+    default: false
+    description: Shows a progress panel on every page. Quiz panels appear without it.
+    example: "progress: true"
+  - key: storage-key
+    where: settings
+    section: ctm-assessment
+    type: string
+    description: The course's name in the browser's storage. By default it is the site's root path.
+    example: "storage-key: linear-algebra-2027"
+  - key: export
+    where: settings
+    section: ctm-assessment
+    type: boolean
+    default: true
+    description: Shows Export my answers in the students' settings.
+    example: "export: false"
+  - key: assets
+    where: settings
+    section: ctm-assessment
+    type: choice
+    values: [cdn, local]
+    default: cdn
+    description: Loads the browser libraries from the internet (cdn) or from your own site (local).
+    example: "assets: local"
+  - key: variants
+    where: settings
+    section: ctm-assessment
+    type: json
+    description: Rules for generated question variants. Its only key is approval, which is required by default (a person must approve), or agent (a person or an AI agent may approve), or optional (no approval).
+    example: "variants: {approval: required}"
+  - key: exam
+    where: settings
+    section: ctm-assessment
+    type: boolean
+    default: false
+    description: Builds an exam site. AI feedback and similar problems are off, and the browser libraries must be local.
+    example: "exam: true"
+  - key: strict
+    where: settings
+    section: ctm-assessment
+    type: boolean
+    default: false
+    description: Turns every warning that a CTM filter raises through quarto.log.warning into an error, so the render stops (unknown keys are reported only under ai-feedback and ctm-assessment).
+    example: "strict: true"
+
+  # ---- ai-feedback: AI feedback ----------------------------------------------------------
+  - key: enabled
+    where: settings
+    section: ai-feedback
+    type: boolean
+    default: true
+    description: Set it to false to build a site without AI feedback. No page can turn it back on.
+    example: "enabled: false"
+  - key: similar
+    where: settings
+    section: ai-feedback
+    type: boolean
+    default: false
+    description: Lets students ask for a similar practice problem. An exercise can opt out.
+    example: "similar: true"
+  - key: mode
+    where: settings
+    section: ai-feedback
+    type: choice
+    values: [copy, api]
+    default: copy
+    description: Copy mode gives students a prompt to paste into an AI service. API mode asks the provider directly.
+    example: "mode: copy"
+  - key: storage
+    where: settings
+    section: ai-feedback
+    type: choice
+    values: [local, session]
+    description: Keeps students' AI settings, including their key, on the computer (local). Otherwise they are forgotten when the tab closes (session).
+    example: "storage: session"
+  - key: base-url
+    where: settings
+    section: ai-feedback
+    type: string
+    description: Address of an AI provider that your institution runs. Use an https address without a user name or query.
+    example: "base-url: https://ai.example.edu/v1"
+  - key: model
+    where: settings
+    section: ai-feedback
+    type: string
+    description: Name of the model that gives feedback in API mode.
+    example: "model: your-model-name"
+  - key: generator-model
+    where: settings
+    section: ai-feedback
+    type: string
+    description: Name of the model that writes similar problems. Students can change it in their feedback settings.
+    example: "generator-model: your-model-name"
+  - key: ui-language
+    where: settings
+    section: ai-feedback
+    type: string
+    description: Language of the AI feedback buttons and messages. By default it follows the page language.
+    example: "ui-language: nb"
+  - key: feedback-language
+    where: settings
+    section: ai-feedback
+    type: string
+    description: Language the AI writes its feedback in. By default it follows the page language.
+    example: "feedback-language: en"
+  - key: without-ai
+    where: settings
+    section: ai-feedback
+    type: choice
+    values: [text, self-check, drop]
+    description: What a site without AI feedback does with exercises that only AI feedback can assess. If it is not set, the build stops.
+    example: "without-ai: text"
+  - key: policy-files
+    where: settings
+    section: ai-feedback
+    type: list
+    description: Files with feedback policies. The lists from the project, folder and page are added together.
+    example: "policy-files: [feedback.yml]"
+  - key: policy
+    where: settings
+    section: ai-feedback
+    type: json
+    description: The feedback policy to use. Give one policy name, or a mapping from component (such as math-exercise) to policy name, with default for the rest. The nearest setting wins.
+    example: "policy: gentle-coach"
+  - key: generation-policy
+    where: settings
+    section: ai-feedback
+    type: json
+    description: The policy that guides similar problems. It takes a policy name or a mapping, as policy does. It is chosen independently of policy.
+    example: "generation-policy: practice-sets"
+  - key: project-policy
+    where: settings
+    section: ai-feedback
+    type: json
+    deprecated: Use policy.
+    description: Old name of policy, with the same values (a name or a mapping). It still works and gives a warning.
+    example: "project-policy: gentle-coach"
+  - key: page-policy
+    where: settings
+    section: ai-feedback
+    type: json
+    deprecated: Use policy.
+    description: Old name of policy for one page, with the same values (a name or a mapping). It still works and gives a warning.
+    example: "page-policy: gentle-coach"
+  - key: page-policy-files
+    where: settings
+    section: ai-feedback
+    type: list
+    deprecated: Use policy-files.
+    description: Old name of policy-files for one page. It still works and gives a warning.
+    example: "page-policy-files: [page-feedback.yml]"

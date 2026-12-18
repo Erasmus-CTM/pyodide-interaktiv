@@ -396,6 +396,9 @@ function M.prepare(doc)
   local browserConfig = {mode = str(cfg.mode, "copy"), storage = cfg.storage and str(cfg.storage, nil) or nil,
     baseUrl = str(cfg["base-url"], ""), model = str(cfg.model, "")}
   if cfg["generator-model"] and cfg["generator-model"] ~= "" then browserConfig.generatorModel = cfg["generator-model"] end
+  -- The AI settings are kept under the same course name as the saved answers.
+  local storageKey = ctm.settings.string("ctm-assessment", "storage-key")
+  if storageKey and str(storageKey, "") ~= "" then browserConfig.storageKey = str(storageKey, "") end
   if ctm.settings.bool("ai-feedback", "similar", {default = false}) then browserConfig.similar = true end
   quarto.doc.include_text("before-body", '<script>window.__aiFeedbackConfig = ' .. json(browserConfig) .. ';</script>')
   doc.blocks = walk(doc.blocks, {context = {}, from = {}})

@@ -158,7 +158,7 @@ function variantApproval(): Entry | undefined {
 // format-scoped metadata (format: html:) and its metadata-files (top level or
 // format-scoped, relative to the level's file, each with its own format
 // scope). The merged metadata loses all of these when the page has its own
-// map of the section (M18 of the 30 Oct audit).
+// map of the section.
 const metadataFiles = new Map<string, Record<string, unknown> | null>();
 function metadataFile(file: string): Record<string, unknown> | null {
   if (!metadataFiles.has(file)) {
@@ -204,7 +204,7 @@ function keysOf(section: string) {
 }
 
 const CREDENTIAL = /^(api[-_]?key|apikey|key|token|secret|password|authorization)$/i;
-// A3: unknown options warn in 0.9 and become errors in CTM Assessment 1.0.
+// A3: an unknown option warns and is ignored.
 const UNKNOWN_IS_ERROR = false;
 const settings: Record<string, Record<string, Entry>> = {};
 
@@ -228,7 +228,7 @@ function credentials() {
 }
 function unknown(section: string, key: string, origin: string, known: string[]) {
   if (UNKNOWN_IS_ERROR) errors.push(section + ': unknown option ' + key + ' (' + origin + '). Known options: ' + known.join(', ') + '.');
-  else warnings.push(section + ': unknown option ' + key + ' (' + origin + ') is ignored; this becomes an error in CTM Assessment 1.0. Known options: ' + known.join(', ') + '.');
+  else warnings.push(section + ': unknown option ' + key + ' (' + origin + ') is ignored. Known options: ' + known.join(', ') + '.');
 }
 
 // --- ai-feedback ------------------------------------------------------------
@@ -427,7 +427,7 @@ function policies() {
 // level. ctm-assessment's own options, with the kind of value they take:
 // the page's interface (lua/ui.lua).
 const SHARED_KEYS = ['stop-after', 'lang', 'save'];
-const OWN_KEYS: Record<string, 'boolean' | 'string' | 'assets'> = {'tab-links': 'boolean', 'modes': 'boolean', 'markdown-lint': 'boolean', 'progress': 'boolean', 'storage-key': 'string', 'export': 'boolean', assets: 'assets'};
+const OWN_KEYS: Record<string, 'boolean' | 'string' | 'assets'> = {'tab-links': 'boolean', 'modes': 'boolean', 'markdown-lint': 'boolean', 'progress': 'boolean', 'storage-key': 'string', 'export': 'boolean', 'strict': 'boolean', assets: 'assets'};
 const show = (value: unknown) => typeof value === 'object' ? JSON.stringify(value) : String(value);
 function sectionSettings(section: string) {
   const out: Record<string, Entry> = {};
@@ -461,8 +461,8 @@ function sectionSettings(section: string) {
     examSwitch(out);
     const approval = variantApproval();
     if (approval) {
-      if (!['required', 'optional'].includes(approval.value as string)) {
-        errors.push('ctm-assessment: variants.approval must be required or optional (' + approval.origin + ')');
+      if (!['required', 'optional', 'agent'].includes(approval.value as string)) {
+        errors.push('ctm-assessment: variants.approval must be required, optional or agent (' + approval.origin + ')');
       } else out['variants.approval'] = approval;
     }
   }

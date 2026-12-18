@@ -36,7 +36,7 @@
     html.push('</body></html>');
     return {markdown:markdown.join('\n\n')+'\n',html:html.join('\n')};
   }
-  // B6 replaces this compatibility read with exportItem registration. It reads
+  // This compatibility read is to be replaced by exportItem registration. It reads
   // live code from public cell objects, and output/plots from their current DOM.
   function legacyCells() {
     var container=window.qpyodideCellContainer, result=[];

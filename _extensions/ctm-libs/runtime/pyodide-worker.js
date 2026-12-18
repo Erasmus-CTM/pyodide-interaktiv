@@ -274,7 +274,9 @@ async function init(cfg) {
   if (timing.installCeiling !== undefined) INSTALL_CEILING = timing.installCeiling;
   // Translated status texts come along from the main thread
   const msg = config.messages || {};
-  const mod = await import(config.indexURL + "pyodide.mjs");
+  // Each worker evaluates its own pair of modules. The pinned loader
+  // uses the existing factory when pyodide.asm.js has already run.
+  const mod = config.shareFiles ? await distributionModules() : await import(config.indexURL + "pyodide.mjs");
 
   postStatus(msg.loading || "Loading Python (Pyodide) ...");
   pyodide = await mod.loadPyodide({
@@ -519,7 +521,31 @@ const verified = new Map();   // URL -> Uint8Array, until installed
 // download: it forces the file to be completed now and gets the bytes, so
 // nothing is downloaded twice.
 const plan = new Map();
+// Grading workers share only immutable distribution files. A new port
+// per request lets replies arrive while init or loadPackage owns the queue.
 const networkFetch = globalThis.fetch;
+async function distributionModules() {
+  async function load(name) {
+    const file = await pageFile(config.indexURL + name);
+    const url = URL.createObjectURL(await file.blob());
+    try { return await import(url); }
+    finally { URL.revokeObjectURL(url); }
+  }
+  const [mod] = await Promise.all([load("pyodide.mjs"), load("pyodide.asm.js")]);
+  return mod;
+}
+async function pageFile(url) {
+  const channel = new MessageChannel();
+  try {
+    const reply = await new Promise((resolve, reject) => {
+      channel.port1.onmessage = event => resolve(event.data);
+      channel.port1.onmessageerror = reject;
+      self.postMessage({type: "distributionFile", url, port: channel.port2}, [channel.port2]);
+    });
+    if (reply.error) throw new Error(reply.error);
+    return new Response(reply.blob);
+  } finally { channel.port1.close(); }
+}
 async function shared(file) {
   file.forced = true;
   changed();
@@ -543,7 +569,13 @@ globalThis.fetch = function(input, init) {
     return Promise.resolve(new Response(bytes, { status: 200, headers: { "Content-Type": "application/octet-stream" } }));
   }
   const file = plan.get(url);
-  if (file) return shared(file).then(response => response || networkFetch(input, init));
+  if (file) return shared(file).then(response => response ||
+    (config.shareFiles ? pageFile(url) : networkFetch(input, init)));
+  if (config && config.shareFiles && url.startsWith(config.indexURL) &&
+      (!input.method || input.method === "GET") && (!init || !init.method || init.method === "GET") &&
+      /^(pyodide[.]asm[.]wasm|python_stdlib[.]zip|pyodide-lock[.]json|[a-zA-Z0-9_.+-]+[.](whl|zip|tar))$/.test(url.slice(config.indexURL.length))) {
+    return pageFile(url);
+  }
   return networkFetch(input, init);
 };
 // Verified bytes can be kept for the next page (secure contexts).
@@ -700,6 +732,14 @@ async function step(file) {
     file.started = true;
     const kept = await cachedWheel(file.url);
     if (kept && await holdVerified(file.url, kept, file.sha256)) { file.done = true; return; }
+    if (config.shareFiles) {
+      const bytes = new Uint8Array(await (await pageFile(file.url)).arrayBuffer());
+      // The page used fetch integrity even on plain HTTP.
+      verified.set(file.url, bytes);
+      if (keepsWheels()) await keepWheel(file.url, bytes);
+      file.done = true;
+      return;
+    }
     // HEAD negotiates the same representation without asking a decoder to
     // consume an incomplete gzip/Brotli stream. Unsupported HEAD falls back
     // to whole-file prefetch, which retains the same lock-file verification.
@@ -983,6 +1023,48 @@ self.onmessage = function(event) {
   // Main thread: start the worker + provide the RPC proxy
   // ---------------------------------------------------------------------------
 
+  // A page owns the downloads, never an interpreter's memory. Blob is
+  // immutable and structured cloning it does not transfer ownership.
+  const files = new Map();
+  function distributionFile(base, url) {
+    if (typeof url !== "string" || !url.startsWith(base)) return Promise.reject(new Error("Unknown Python file"));
+    if (files.has(url)) return files.get(url);
+    const pending = (async () => {
+      const name = url.slice(base.length);
+      if (!/^(pyodide[.]mjs|pyodide[.]asm[.]js|pyodide[.]asm[.]wasm|python_stdlib[.]zip|pyodide-lock[.]json|[a-zA-Z0-9_.+-]+[.](whl|zip|tar))$/.test(name)) {
+        throw new Error("Unknown Python file");
+      }
+      let integrity;
+      if (name !== "python_stdlib.zip" && /[.](whl|zip|tar)$/.test(name)) {
+        const lock = await distributionFile(base, base + "pyodide-lock.json");
+        const entry = Object.values(JSON.parse(await lock.text()).packages).find(item => item.file_name === name);
+        if (!entry || !/^[0-9a-f]{64}$/i.test(entry.sha256)) throw new Error("Unknown Python package");
+        integrity = "sha256-" + btoa(String.fromCharCode(...entry.sha256.match(/../g).map(pair => parseInt(pair, 16))));
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 180000);
+      try {
+        const response = await root.fetch(url, {integrity, signal: controller.signal});
+        if (response.status !== 200) throw new Error("HTTP " + response.status + " for " + name);
+        const blob = await response.blob();
+        if (!blob.size) throw new Error("Empty Python file: " + name);
+        if (name === "pyodide.asm.wasm" || name === "python_stdlib.zip") {
+          const signature = name === "pyodide.asm.wasm" ? [0,97,115,109] : [80,75,3,4];
+          const header = new Uint8Array(await blob.slice(0,4).arrayBuffer());
+          if (!signature.every((byte,i) => header[i] === byte)) throw new Error("Invalid Python file: " + name);
+        }
+        if (name === "pyodide-lock.json" && !JSON.parse(await blob.text()).packages) throw new Error("Invalid Python lock");
+        if (name.endsWith(".js") || name.endsWith(".mjs")) {
+          if (!/^(application|text)\/(java|ecma)script/i.test(blob.type)) throw new Error("Invalid Python module");
+        }
+        return blob;
+      } finally { clearTimeout(timer); }
+    })();
+    files.set(url, pending);
+    pending.catch(() => files.delete(url));
+    return pending;
+  }
+
   // options (all optional but indexURL):
   //   indexURL      Pyodide's base URL (ctm.runtime.indexURL() or a project's base-url)
   //   env           the interpreter's environment ({HOME: ...})
@@ -1020,7 +1102,13 @@ self.onmessage = function(event) {
     if (root.CTM_ASSETS && root.CTM_ASSETS.mode === "local") {
       options = {...options, indexURL: root.CTMAssets.url("pyodide"), assetsMode: "local"};
     }
-    const started = bootPyodideWorker(options);
+    // A notebook beside exercises joins the same download, while
+    // a standalone notebook keeps its usual loading strategy.
+    const grader = options.page === false && options.publish === false;
+    const mixed = options.page && options.pluginURLs?.length &&
+      root.document?.querySelector?.(".py-exercise-cell, .math-exercise-cell, .ctm-stack");
+    const shareFiles = !!(grader || mixed) && typeof root.fetch === "function" && !options.workerURL;
+    const started = bootPyodideWorker({...options, shareFiles});
     if (options.publish) publish(started);
     return started;
   }
@@ -1059,7 +1147,7 @@ self.onmessage = function(event) {
   // What the page's list adds to `background`. With pagePackages = "<group>"
   // (a component that has Run buttons), the packages that component's own code
   // needs (the list's groups) are `optional`: stage 2, which its Run waits for.
-  // All the others are `late`: loaded after stage 2, in the background, which no
+  // Other groups except private exercise imports are `late`: loaded after stage 2, in the background, which no
   // ready signal waits for; a Check or Run that needs one shares its download.
   // Without a group (pagePackages true: the components that only have Checks,
   // on a page without a component that names one) the whole list is stage 2,
@@ -1071,7 +1159,19 @@ self.onmessage = function(event) {
     if (typeof mode !== 'string') return all.length ? {...background, optional: [...(background.optional || []), ...all]} : background;
     const own = new Set(data.groups && typeof data.groups === 'object' ? namesIn(data.groups[mode]).map(canonicalName) : []);
     const optional = all.filter(name => own.has(canonicalName(name)));
-    const late = all.filter(name => !own.has(canonicalName(name)));
+    // Graded exercises install their own imports. Avoid starting a
+    // large download in the notebook for a later exercise alone.
+    const privateNames = new Set(), otherNames = new Set();
+    if (mode === "pyodide-interaktiv") {
+      for (const [group, packages] of Object.entries(data.groups || {})) {
+        const target = /^(py|math)-exercise-/.test(group) ? privateNames : otherNames;
+        for (const name of namesIn(packages)) target.add(canonicalName(name));
+      }
+    }
+    const late = all.filter(name => {
+      const key = canonicalName(name);
+      return !own.has(key) && (!privateNames.has(key) || otherNames.has(key));
+    });
     return {...background, ...(optional.length ? {optional: [...(background.optional || []), ...optional]} : {}), ...(late.length ? {late} : {})};
   }
 
@@ -1090,7 +1190,10 @@ self.onmessage = function(event) {
     }
 
     const staticURL = options.workerURL || (ownScriptURL && new URL('pyodide-worker-core.js', ownScriptURL).href);
-    const blobUrl = (!staticURL || options.plugin) ? URL.createObjectURL(
+    // The embedded source is byte-identical to the static worker.
+    // Reuse it for checks even on a server with no HTTP caching.
+    const embedded = options.shareFiles && !options.page;
+    const blobUrl = (!staticURL || options.plugin || embedded) ? URL.createObjectURL(
       new Blob([WORKER_SOURCE + (options.plugin ? "\n" + options.plugin + "\n" : "")], { type: "text/javascript" })
     ) : null;
     let blobReleased = false;
@@ -1103,7 +1206,7 @@ self.onmessage = function(event) {
     // tells a worker that WebKit has not stopped to stop itself.
     const stopURL = URL.createObjectURL(new Blob([""]));
     let worker;
-    try { worker = new Worker(blobUrl || staticURL, { type: "module" }); }
+    try { worker = new Worker(blobUrl || staticURL, embedded ? { type: "module", name: "ctm-grading" } : { type: "module" }); }
     catch (error) { releaseBlob(); URL.revokeObjectURL(stopURL); return Promise.reject(error); }
 
     // After restart(): the restart's error. The worker is gone, so calls on
@@ -1148,6 +1251,13 @@ self.onmessage = function(event) {
     worker.onmessage = (event) => {
       if (gone) return;
       const msg = event.data;
+      if (msg.type === 'distributionFile' && options.shareFiles) {
+        distributionFile(options.indexURL, msg.url).then(
+          blob => msg.port.postMessage({blob}),
+          error => msg.port.postMessage({error: String(error)})
+        ).finally(() => msg.port.close());
+        return;
+      }
       if (msg.type === 'streamBatch') {
         if (owner && !owner.cancelled && msg.operationID === owner.id) {
           for (const entry of msg.entries) owner.handlers.onStream?.(entry.message, entry.type);
@@ -1340,6 +1450,7 @@ self.onmessage = function(event) {
         await rpc("init", {
           config: {
             indexURL: options.indexURL,
+            shareFiles: options.shareFiles,
             assetsMode: options.assetsMode,
             env: options.env || {},
             packages: options.packages || [],

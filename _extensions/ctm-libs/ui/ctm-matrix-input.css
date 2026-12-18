@@ -19,6 +19,13 @@
   box-shadow: 0 0 0 3px rgba(13, 110, 253, .18);
 }
 
+.math-input-small,
+.math-input-medium,
+.math-input-large {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
 .math-input-small  { width: 10em; }
 .math-input-medium { width: 20em; }
 
@@ -73,6 +80,7 @@
 }
 
 .math-dynamic-matrix-wrap {
+  position: relative;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -177,4 +185,48 @@
   border-color: #fd7e14 !important;
   background:   #fffbf0 !important;
   color:        #7c2d12 !important;
+}
+
+/* Status markers: a symbol under each column (or beside each row) so that status never depends on colour.
+   Like the input states below, background and text colour are fixed together, so the symbol stays
+   readable in the light and the dark theme (the card behind the matrix keeps a light background). */
+.math-mat-marker {
+  align-self: center;
+  justify-self: center;
+  min-height: 1.2em;
+  font-size: .9em;
+  font-weight: 700;
+  line-height: 1.2;
+  min-width: 1.4em;
+  text-align: center;
+  padding: 0 .2em;
+  border: 1px solid #6c757d;
+  border-radius: .3em;
+  background: #ffffff;
+  color: #212529;
+  cursor: default;
+}
+.math-mat-marker:empty { visibility: hidden; }
+.math-mat-marker-overall { grid-column: 1 / -1; }
+.math-mat.math-mat-row-status { grid-template-columns: repeat(var(--cols), minmax(2.8em, auto)) auto; }
+.math-mat-legend {
+  margin-top: .3em;
+  padding: 0 .3em;
+  border-radius: .3em;
+  font-size: .8em;
+  text-align: center;
+  /* Fixed together, like the markers, so it reads in the light and the dark theme. */
+  background: #ffffff;
+  color: #212529;
+}
+.math-mat-status-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }

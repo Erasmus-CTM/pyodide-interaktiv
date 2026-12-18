@@ -61,6 +61,32 @@ return function(ctm)
     if pageMeta == nil then pageMeta = meta end
   end
 
+  -- Strict builds (ctm-assessment: strict: true). From here on every quarto.log.warning of any CTM filter
+  -- is kept as well as printed; ctm-libs-end.lua stops the render after the last filter, naming them all.
+  -- Warnings that a filter logged before the settings were read (ctm-assessment.lua's, for one) are
+  -- handed over in _G.__ctmEarlyWarnings.
+  function M.enableStrict()
+    if rawget(_G, "__ctmStrict") then return end
+    if not rawget(_G, "__ctmLibsEnd") then
+      ctm.fail("ctm-assessment: strict: true needs the ctm-assessment filter (its last filter, ctm-libs-end, reports the warnings); "
+        .. "list `filters: [ctm-assessment]`")
+    end
+    local state = {warnings = {}}
+    for _, message in ipairs(rawget(_G, "__ctmEarlyWarnings") or {}) do table.insert(state.warnings, message) end
+    _G.__ctmStrict = state
+    local print = quarto.log.warning
+    quarto.log.warning = function(message, ...)
+      table.insert(state.warnings, tostring(message))
+      return print(message, ...)
+    end
+  end
+
+  -- The warnings kept since strict was switched on (a list), or nil when this build is not strict.
+  function M.strictWarnings()
+    local state = rawget(_G, "__ctmStrict")
+    return state and state.warnings or nil
+  end
+
   function M.loaded()
     return pageMeta ~= nil
   end
@@ -93,6 +119,10 @@ return function(ctm)
     local ok, output = pcall(pandoc.pipe, cli, {"run", ctm.path("read-settings.ts")}, quarto.json.encode(input))
     if not ok then ctm.fail("ctm-libs: the settings reader failed: " .. tostring(output)) end
     local decoded = quarto.json.decode((output:gsub("%s+$", "")))
+    -- ctm-assessment: strict: true turns every warning of a CTM filter into an error. Switch it on before
+    -- the reader's own warnings are logged, so they count too.
+    local strict = decoded.settings and decoded.settings["ctm-assessment"] and decoded.settings["ctm-assessment"].strict
+    if strict and (strict.value == true or strict.value == "true") then M.enableStrict() end
     for _, warning in ipairs(decoded.warnings or {}) do quarto.log.warning(warning) end
     if decoded.errors and #decoded.errors > 0 then ctm.fail(table.concat(decoded.errors, "\n")) end
     return decoded
@@ -185,7 +215,7 @@ return function(ctm)
     if not opts.loose then ctm.fail(message) end
     if not warned[section .. "." .. key] then
       warned[section .. "." .. key] = true
-      quarto.log.warning(message .. "; using " .. tostring(opts.default) .. ". This becomes an error in CTM Assessment 1.0.")
+      quarto.log.warning(message .. "; using " .. tostring(opts.default) .. ".")
     end
     return opts.default, origin, where
   end
