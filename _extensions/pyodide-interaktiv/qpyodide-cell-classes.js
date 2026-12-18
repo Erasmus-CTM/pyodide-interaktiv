@@ -1235,7 +1235,7 @@ class EditorUnit {
     let cancelSlow = () => {}, slowNote = null;
     let canResume = true; // During preparation no learner code has run.
     let stopRequested = false;
-    let returnFocus = false;
+    let stopControl = null;
     const onRunning = () => {
       canResume = false;
       cancelSlow = MathExerciseRuntime.whenSlow((globalThis.qpyodideStopAfter || 20) * 1000, () => {
@@ -1256,7 +1256,9 @@ class EditorUnit {
       if (stopRequested) return;
       stopRequested = true;
       this.skipAutorun = true;
-      returnFocus = document.activeElement === this.runButton;
+      const active = document.activeElement;
+      if (active === this.runButton || active?.matches?.(".ctm-python-status button"))
+        stopControl = active;
       this.runButton.disabled = true;
       // Mark an open input field as "[Aborted]"
       terminalDiv.querySelectorAll(".qpyodide-input-row").forEach((row) => {
@@ -1333,9 +1335,9 @@ class EditorUnit {
       };
       qpyodideExecutionBusy = false;
       qpyodideSetRunButtonsEnabled(true);
-      if (returnFocus) {
+      if (stopControl) {
         const restore = () => {
-          if (document.activeElement === document.body && this.runButton.isConnected)
+          if ((document.activeElement === document.body || document.activeElement === stopControl) && this.runButton.isConnected)
             this.runButton.focus({preventScroll: true});
         };
         if (globalThis.qpyodideCellsReady) restore();
