@@ -31,6 +31,28 @@ Does the feedback help with the next step? Try a correct response as well as an
 incomplete one. Adjust the instructions until the activity supports the learning
 goal you had in mind.
 
+## Stop a run and keep the draft
+
+**Stop** keeps the text in the editor. An interruption can preserve the current
+Python variables. If Python has to restart, the page warns the student that
+the variables were reset. Hidden `context: setup` cells run again before the
+next student run. An interactive cell stopped during automatic startup waits
+for the student to press **Run**. Run a plot again to restore its controls.
+
+## Continue in Jupyter
+
+Change the loop above without running it. In **Settings**, open **Answers &
+storage**, choose **Export my answers**, then **Download Jupyter notebook
+(.ipynb)**. Open the file in Jupyter with a Python 3 kernel. Your edit is there.
+The download uses the current editor text and starts with empty outputs.
+
+Give setup cells an explicit `context: setup`. They appear at the start of the
+notebook so students can run them first. Keep solutions out of setup. The
+download skips `include: false` cells. Students may need to install packages
+or supply data files in Jupyter. On a mixed lesson page they can follow links
+back to the original exercises to check their work. Edits in Jupyter stay in
+the file until students paste them back into the course.
+
 ## Choose the kind of help
 
 A *feedback policy* is a named set of instructions for the help you want to offer.
