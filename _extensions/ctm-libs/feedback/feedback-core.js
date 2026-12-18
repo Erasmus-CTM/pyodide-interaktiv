@@ -311,7 +311,10 @@
   // The key goes in x-api-key: API keys sent as Authorization: Bearer were not
   // accepted from a browser in testing (api.anthropic.com asked for x-api-key).
   function claudeOptions(apiKey, baseURL, fetch) {
-    return { apiKey: null, defaultHeaders: { 'X-Api-Key': apiKey }, baseURL, dangerouslyAllowBrowser: true, maxRetries: 0, ...(fetch ? { fetch } : {}) };
+    // With a browser-managed key the supplied fetch adds authentication
+    // at dispatch. The SDK accepts an explicitly omitted Authorization header.
+    const defaultHeaders = apiKey === null ? { Authorization: null } : { 'X-Api-Key': apiKey };
+    return { apiKey: null, defaultHeaders, baseURL, dangerouslyAllowBrowser: true, maxRetries: 0, ...(fetch ? { fetch } : {}) };
   }
   function claudePart(part) {
     if (part.type !== 'image_url') return part;
@@ -402,7 +405,7 @@
           if (payload === '[DONE]') { ended = true; return; }
           let chunk;
           try { chunk = JSON.parse(payload); } catch { return; }
-          if (chunk.error) throw new FeedbackError('HTTP', 'API error: ' + JSON.stringify(chunk.error).slice(0, 300));
+          if (chunk.error) throw new FeedbackError('HTTP', 'The provider reported an error in the response stream.');
           const choice = chunk.choices?.[0], delta = choice?.delta || {};
           let progress = false;
           if (typeof delta.content === 'string' && delta.content) {
@@ -450,9 +453,9 @@
       async function claudeOnce(activeMessages) {
         const load = dependencies.anthropic || globalThis.AIFeedback?.loadAnthropic;
         if (!load) throw new FeedbackError('CONFIGURATION', 'The Claude client is not available on this page.');
-        if (!config.apiKey) throw new FeedbackError('CONFIGURATION', 'Enter your Anthropic API key in Feedback settings.');
+        if (!config.apiKey && !(config.hasApiKey && dependencies.fetch)) throw new FeedbackError('CONFIGURATION', 'Enter your Anthropic API key in Feedback settings.');
         const Anthropic = await load();
-        const client = new Anthropic(claudeOptions(config.apiKey, new URL(base).origin, dependencies.fetch));
+        const client = new Anthropic(claudeOptions(config.apiKey || null, new URL(base).origin, dependencies.fetch));
         const fallback = claudeFallback.test(config.model);
         let images = activeMessages.some(m => Array.isArray(m.content) && m.content.some(p => p.type === 'image_url'));
         let effort = loadCapability('effort') !== 'unsupported';
@@ -497,11 +500,11 @@
             if (error instanceof FeedbackError) throw error;
             if (!controller.signal.aborted && !(error instanceof Anthropic.APIError) && /(?:stream|request) ended without/i.test(String(error?.message))) throw new FeedbackError('STREAM_INCOMPLETE', 'The provider’s reply broke off before it was complete.');
             // Aborts, timeouts and connection failures are reported by complete().
-            if (error instanceof Anthropic.APIError && error.status) throw new FeedbackError('HTTP', 'API ' + error.status + ': ' + String(error.message).slice(0, 300));
+            if (error instanceof Anthropic.APIError && error.status) throw new FeedbackError('HTTP', 'API ' + error.status);
             throw error;
           } finally { if (stream && !stream.ended) { try { stream.abort(); } catch {} } }
           if (effort) saveCapability('supported', 'effort');
-          if (message.stop_reason === 'refusal') throw new FeedbackError('REFUSAL', 'Claude declined this request' + (message.stop_details?.category ? ' (' + message.stop_details.category + ')' : '') + '. Rephrase the response or choose another model.');
+          if (message.stop_reason === 'refusal') throw new FeedbackError('REFUSAL', 'Claude declined this request. Rephrase the response or choose another model.');
           if (message.stop_reason === 'max_tokens') throw new FeedbackError('TRUNCATED', 'The provider cut the feedback short. Try a different model.');
           const text = message.content.filter(b => b.type === 'text').map(b => b.text).join('');
           if (text.length > limits.maxText) throw tooLong();
@@ -541,7 +544,7 @@
               if (tokenField === 'max_tokens' && /max_tokens/.test(error)) { tokenField = 'max_completion_tokens'; continue; }
               if (stream) { stream = false; if (/stream/i.test(error)) saveCapability('unsupported', 'stream'); continue; }
             }
-            throw new FeedbackError('HTTP', 'API ' + response.status + ': ' + error.slice(0, 300));
+            throw new FeedbackError('HTTP', 'API ' + response.status);
           }
           if (optional) saveCapability('supported');
           const data = stream && /text\/event-stream/.test(response.headers?.get?.('content-type') || '') ? await readStream(response, sent) : await response.json();
@@ -578,7 +581,7 @@
         // The elapsed time tells a refused request (0 s) from a proxy that cut a
         // long one (often 60 or 100 s); the browser hides the reason itself.
         const seconds = Math.round((Date.now() - started) / 1000);
-        throw new FeedbackError('NETWORK', 'Could not contact the provider (after ' + seconds + ' s: ' + String(error?.message || error).slice(0, 120) + '). Check the connection and browser access (CORS).', { cause: error });
+        throw new FeedbackError('NETWORK', 'Could not contact the provider (after ' + seconds + ' s: Failed to fetch). Check the connection and browser access (CORS).');
       } finally { clearTimeout(timer); clearTimeout(deadline); options.signal?.removeEventListener('abort', abort); }
     }
     return { request: (input, options = {}) => {

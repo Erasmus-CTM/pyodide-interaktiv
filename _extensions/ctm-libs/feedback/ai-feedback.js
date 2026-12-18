@@ -45,7 +45,7 @@
     });
   }
   // BEGIN GENERATED FEEDBACK STRINGS (locales/feedback.js; python scripts/sync-feedback-defaults.py)
-  const locale = {"en": {"button": "Feedback", "settings": "Feedback settings", "response": "Your response", "busy": "Getting feedback…", "cancelled": "Feedback cancelled.", "stale": "Your response changed. Request feedback again for the current version.", "copy": "Copy prompt", "copied": "Copied", "save": "Save settings", "saved": "Settings saved.", "cancel": "Cancel", "images": "Upload images", "clear": "Remove images", "storage": "Storage", "session": "This tab", "local": "Remember on this device", "mode": "Mode", "api": "Direct API", "url": "API base URL", "key": "Personal API key", "model": "Model", "models": "Fetch models", "privacy": "Direct feedback sends your response, selected context and images to the chosen provider.", "imageNote": "PNG, JPEG or WebP; up to three images, 8 MiB each and 12 MiB total. Images are not saved in browser storage.", "prompt": "Paste this prompt into your chosen AI chat.", "choose": "Choose a model", "legacy": "Use saved settings from", "legacyEarlier": "ai-feedback (earlier version)", "invalidImage": "Use PNG, JPEG or WebP images within the size limit.", "hint": "Hint", "attachImages": "Attach these images in your AI chat as well.", "generatorModel": "Model for generating problems", "correctReading": "The AI misunderstood my work", "correctionLabel": "What did the AI misread or misunderstand?", "correctionHelp": "Point to a line or feature on this uploaded page, for example: “The exponent on line 3 is −2.” One correction reply; changed or additional work needs a new upload.", "updateFeedback": "Update feedback", "correctionNote": "Your correction:", "correctionClosed": "Correction complete. For changed or additional work, upload a new page.", "correctionRestart": "Feedback restarted at hint 1.", "correctionSettingsChanged": "The feedback settings changed. Request fresh feedback before correcting its reading.", "timedOut": "The provider took too long to answer. Try again, or choose a faster model.", "incomplete": "The provider’s reply broke off before it was complete. Try again.", "tooLong": "The provider’s reply was too long. Try again, or choose another model.", "presets": "Choose a provider", "groupFree": "Free online services", "groupPaid": "Paid online services", "groupLocal": "Local (this computer)", "keyLink": "Get your key here:", "installLink": "Download:", "urlHelpLabel": "How do I get access?", "urlHelp": "Any service with an OpenAI-compatible API works, for example your university's AI service, and so does Claude (Anthropic). Use ▾ at the edge of the field to choose a provider; this ⓘ then shows how to get a key there.", "helpOpenrouter": "Sign up for free and create a key under “Keys”. Free models end in “:free” and have a daily limit.", "helpCerebras": "Sign up for free and create a key under “API Keys”. The free tier is enough for exercises.", "helpGemini": "Sign in with a Google account and choose “Create API key”. On the free tier Google may use your inputs to improve its services.", "helpMistral": "Sign up, choose the free “Experiment” plan (a phone number is required) and create a key under “API Keys”.", "helpAnthropic": "Sign in to the Claude Console, add credit under “Billing” and create a key under “API keys”. Use is billed per request; a Claude.ai subscription does not include API access.", "helpOllama": "No key needed. Install Ollama, load a model (e.g. ollama pull llama3.2) and click Fetch models. If this page is not opened from localhost, allow it with OLLAMA_ORIGINS.", "helpLmstudio": "No key needed. Load a model in LM Studio, start the server under “Developer” and turn on CORS.", "showModels": "Show models", "modelsFree": "Free models", "modelsOther": "Other models", "modelsLoaded": "{n} models loaded. Choose one with ▾ next to the model fields or start typing."}, "de": {"button": "Feedback", "settings": "KI-Feedback einrichten", "response": "Deine Antwort", "busy": "Feedback wird geladen…", "cancelled": "Feedback abgebrochen.", "stale": "Deine Antwort hat sich geändert. Fordere erneut Feedback an.", "copy": "Prompt kopieren", "copied": "Kopiert", "save": "Einstellungen speichern", "saved": "Einstellungen gespeichert.", "cancel": "Abbrechen", "images": "Bilder hochladen", "clear": "Bilder entfernen", "storage": "Speicherung", "session": "Dieser Tab", "local": "Auf diesem Gerät merken", "mode": "Modus", "api": "Direkte API", "url": "API-Basis-URL", "key": "Persönlicher API-Schlüssel", "model": "Modell", "models": "Modelle abrufen", "privacy": "Direktes Feedback sendet deine Antwort, Kontext und Bilder an den gewählten Anbieter.", "imageNote": "PNG, JPEG oder WebP; höchstens drei Bilder, je 8 MiB und insgesamt 12 MiB. Bilder werden nicht dauerhaft gespeichert.", "prompt": "Füge diesen Prompt in deinen KI-Chat ein.", "choose": "Modell wählen", "legacy": "Gespeicherte Einstellungen übernehmen von", "legacyEarlier": "ai-feedback (frühere Version)", "invalidImage": "Verwende PNG-, JPEG- oder WebP-Bilder innerhalb der Größenbegrenzung.", "hint": "Hinweis", "attachImages": "Füge diese Bilder ebenfalls in deinem KI-Chat an.", "generatorModel": "Modell zum Erstellen von Aufgaben", "correctReading": "Die KI hat meine Arbeit missverstanden", "correctionLabel": "Was hat die KI falsch gelesen oder verstanden?", "correctionHelp": "Verweise auf eine Zeile oder ein Detail auf dieser hochgeladenen Seite, etwa: „Der Exponent in Zeile 3 ist −2.“ Es gibt eine Antwort auf die Klarstellung. Geänderte oder zusätzliche Arbeit erfordert einen neuen Upload.", "updateFeedback": "Feedback aktualisieren", "correctionNote": "Deine Klarstellung:", "correctionClosed": "Klarstellung abgeschlossen. Lade für geänderte oder zusätzliche Arbeit eine neue Seite hoch.", "correctionRestart": "Das Feedback beginnt wieder bei Hinweis 1.", "correctionSettingsChanged": "Die Feedback-Einstellungen haben sich geändert. Fordere neues Feedback an, bevor du die Lesart korrigierst.", "timedOut": "Der Anbieter hat zu lange für die Antwort gebraucht. Versuche es erneut oder wähle ein schnelleres Modell.", "incomplete": "Die Antwort des Anbieters brach ab, bevor sie vollständig war. Versuche es erneut.", "tooLong": "Die Antwort des Anbieters war zu lang. Versuche es erneut oder wähle ein anderes Modell.", "presets": "Anbieter auswählen", "groupFree": "Kostenlose Online-Dienste", "groupPaid": "Kostenpflichtige Online-Dienste", "groupLocal": "Lokal (dieser Rechner)", "keyLink": "Schlüssel gibt es hier:", "installLink": "Download:", "urlHelpLabel": "Wie bekomme ich Zugang?", "urlHelp": "Es funktioniert jeder Dienst mit OpenAI-kompatibler API, z. B. auch der KI-Dienst deiner Hochschule, und ebenso Claude (Anthropic). Über ▾ am Rand des Feldes wählst du einen Anbieter; dieses ⓘ zeigt dann, wie du dort einen Schlüssel bekommst.", "helpOpenrouter": "Kostenlos registrieren und unter „Keys“ einen Schlüssel erstellen. Kostenlose Modelle enden auf „:free“ und haben ein Tageslimit.", "helpCerebras": "Kostenlos registrieren und unter „API Keys“ einen Schlüssel erstellen. Das kostenlose Kontingent reicht für Übungen.", "helpGemini": "Mit einem Google-Konto anmelden und „API-Schlüssel erstellen“ wählen. Im kostenlosen Kontingent darf Google deine Eingaben zur Verbesserung seiner Dienste nutzen.", "helpMistral": "Registrieren, den kostenlosen Plan „Experiment“ wählen (Telefonnummer nötig) und unter „API Keys“ einen Schlüssel erstellen.", "helpAnthropic": "Melde dich in der Claude Console an, lade unter „Billing“ Guthaben auf und erstelle unter „API keys“ einen Schlüssel. Die Nutzung wird pro Anfrage abgerechnet; ein Claude.ai-Abo enthält keinen API-Zugang.", "helpOllama": "Kein Schlüssel nötig. Ollama installieren, ein Modell laden (z. B. ollama pull llama3.2) und „Modelle abrufen“ klicken. Ist diese Seite nicht über localhost geöffnet, sie mit OLLAMA_ORIGINS erlauben.", "helpLmstudio": "Kein Schlüssel nötig. In LM Studio ein Modell laden, unter „Developer“ den Server starten und CORS einschalten.", "showModels": "Modelle anzeigen", "modelsFree": "Kostenlose Modelle", "modelsOther": "Weitere Modelle", "modelsLoaded": "{n} Modelle geladen. Über ▾ an den Modell-Feldern auswählen oder einfach lostippen."}, "nb": {"button": "Tilbakemelding", "settings": "Innstillinger for KI", "response": "Svaret ditt", "busy": "Henter tilbakemelding…", "cancelled": "Avbrutt.", "stale": "Svaret ditt er endret. Be om ny tilbakemelding.", "copy": "Kopier instruksjon", "copied": "Kopiert", "save": "Lagre innstillinger", "saved": "Innstillinger lagret.", "cancel": "Avbryt", "images": "Last opp bilder", "clear": "Fjern bilder", "storage": "Lagring", "session": "Denne fanen", "local": "Husk på denne enheten", "mode": "Modus", "api": "Direkte API", "url": "API-adresse", "key": "Personlig API-nøkkel", "model": "Modell", "models": "Hent modeller", "privacy": "Direkte tilbakemelding sender svaret, konteksten og bildene til valgt leverandør.", "imageNote": "PNG, JPEG eller WebP; opptil tre bilder, 8 MiB hver og 12 MiB totalt. Bilder lagres ikke i nettleserlagringen.", "prompt": "Lim inn instruksjonen i din valgte KI-chat.", "choose": "Velg modell", "legacy": "Bruk lagrede innstillinger fra", "legacyEarlier": "ai-feedback (tidligere versjon)", "invalidImage": "Bruk PNG-, JPEG- eller WebP-bilder innenfor størrelsesgrensen.", "hint": "Hint", "attachImages": "Legg også ved disse bildene i KI-chatten.", "generatorModel": "Modell for å lage oppgaver", "correctReading": "KI-en misforsto besvarelsen min", "correctionLabel": "Hva leste eller forsto KI-en feil?", "correctionHelp": "Vis til en linje eller detalj på dette bildet, for eksempel: «Eksponenten på linje 3 er −2.» Du får ett svar på presiseringen. Endret eller nytt arbeid krever en ny opplasting.", "updateFeedback": "Oppdater tilbakemeldingen", "correctionNote": "Din presisering:", "correctionClosed": "Presiseringen er behandlet. Last opp en ny side for endret eller nytt arbeid.", "correctionRestart": "Tilbakemeldingen startet på nytt på hint 1.", "correctionSettingsChanged": "Innstillingene for tilbakemelding er endret. Be om ny tilbakemelding før du korrigerer lesingen.", "timedOut": "Leverandøren brukte for lang tid på å svare. Prøv igjen, eller velg en raskere modell.", "incomplete": "Svaret fra leverandøren stoppet før det var ferdig. Prøv igjen.", "tooLong": "Svaret fra leverandøren var for langt. Prøv igjen, eller velg en annen modell.", "presets": "Velg leverandør", "groupFree": "Gratis nettjenester", "groupPaid": "Betalte nettjenester", "groupLocal": "Lokalt (denne maskinen)", "keyLink": "Hent nøkkelen her:", "installLink": "Last ned:", "urlHelpLabel": "Hvordan får jeg tilgang?", "urlHelp": "Alle tjenester med et OpenAI-kompatibelt API fungerer, for eksempel KI-tjenesten til lærestedet ditt, og det gjør også Claude (Anthropic). Velg en leverandør med ▾ i kanten av feltet; denne ⓘ viser da hvordan du får en nøkkel der.", "helpOpenrouter": "Registrer deg gratis og lag en nøkkel under «Keys». Gratis modeller slutter på «:free» og har en daglig grense.", "helpCerebras": "Registrer deg gratis og lag en nøkkel under «API Keys». Gratisnivået holder for øvingsoppgaver.", "helpGemini": "Logg inn med en Google-konto og velg «Create API key». På gratisnivået kan Google bruke det du skriver til å forbedre tjenestene sine.", "helpMistral": "Registrer deg, velg gratisplanen «Experiment» (telefonnummer kreves) og lag en nøkkel under «API Keys».", "helpAnthropic": "Logg inn i Claude Console, fyll på kreditt under «Billing» og lag en nøkkel under «API keys». Bruken faktureres per forespørsel; et Claude.ai-abonnement gir ikke API-tilgang.", "helpOllama": "Ingen nøkkel nødvendig. Installer Ollama, last ned en modell (f.eks. ollama pull llama3.2) og klikk Hent modeller. Er siden ikke åpnet fra localhost, tillat den med OLLAMA_ORIGINS.", "helpLmstudio": "Ingen nøkkel nødvendig. Last inn en modell i LM Studio, start serveren under «Developer» og slå på CORS.", "showModels": "Vis modeller", "modelsFree": "Gratis modeller", "modelsOther": "Andre modeller", "modelsLoaded": "{n} modeller lastet inn. Velg med ▾ ved modellfeltene eller begynn å skrive."}, "es": {"button": "Comentarios", "settings": "Configurar IA", "response": "Tu respuesta", "busy": "Obteniendo comentarios…", "cancelled": "Cancelado.", "stale": "Tu respuesta ha cambiado. Solicita comentarios de nuevo.", "copy": "Copiar instrucciones", "copied": "Copiado", "save": "Guardar configuración", "saved": "Configuración guardada.", "cancel": "Cancelar", "images": "Subir imágenes", "clear": "Quitar imágenes", "storage": "Almacenamiento", "session": "Esta pestaña", "local": "Recordar en este dispositivo", "mode": "Modo", "api": "API directa", "url": "URL base de la API", "key": "Clave API personal", "model": "Modelo", "models": "Obtener modelos", "privacy": "Los comentarios directos envían tu respuesta, contexto e imágenes al proveedor elegido.", "imageNote": "PNG, JPEG o WebP; hasta tres imágenes, 8 MiB cada una y 12 MiB en total. Las imágenes no se guardan en el almacenamiento del navegador.", "prompt": "Pega estas instrucciones en tu chat de IA.", "choose": "Elegir modelo", "legacy": "Usar configuración guardada de", "legacyEarlier": "ai-feedback (versión anterior)", "invalidImage": "Usa imágenes PNG, JPEG o WebP dentro del límite de tamaño.", "hint": "Pista", "attachImages": "Adjunta también estas imágenes en tu chat de IA.", "generatorModel": "Modelo para generar problemas", "correctReading": "La IA ha malinterpretado mi trabajo", "correctionLabel": "¿Qué ha leído o interpretado mal la IA?", "correctionHelp": "Indica una línea o un detalle de esta página, por ejemplo: «El exponente de la línea 3 es −2». Recibirás una respuesta a la aclaración. El trabajo modificado o adicional requiere una nueva imagen.", "updateFeedback": "Actualizar comentarios", "correctionNote": "Tu aclaración:", "correctionClosed": "Aclaración completada. Sube una nueva página para evaluar trabajo modificado o adicional.", "correctionRestart": "Los comentarios vuelven a la pista 1.", "correctionSettingsChanged": "La configuración de los comentarios ha cambiado. Solicita nuevos comentarios antes de corregir la lectura.", "timedOut": "El proveedor tardó demasiado en responder. Inténtalo de nuevo o elige un modelo más rápido.", "incomplete": "La respuesta del proveedor se interrumpió antes de completarse. Inténtalo de nuevo.", "tooLong": "La respuesta del proveedor era demasiado larga. Inténtalo de nuevo o elige otro modelo.", "presets": "Elegir proveedor", "groupFree": "Servicios en línea gratuitos", "groupPaid": "Servicios en línea de pago", "groupLocal": "Local (este equipo)", "keyLink": "Consigue tu clave aquí:", "installLink": "Descarga:", "urlHelpLabel": "¿Cómo obtengo acceso?", "urlHelp": "Funciona cualquier servicio con una API compatible con OpenAI, por ejemplo el servicio de IA de tu universidad, y también Claude (Anthropic). Con ▾ en el borde del campo eliges un proveedor; esta ⓘ muestra entonces cómo conseguir una clave allí.", "helpOpenrouter": "Regístrate gratis y crea una clave en «Keys». Los modelos gratuitos terminan en «:free» y tienen un límite diario.", "helpCerebras": "Regístrate gratis y crea una clave en «API Keys». El nivel gratuito basta para los ejercicios.", "helpGemini": "Inicia sesión con una cuenta de Google y elige «Create API key». En el nivel gratuito, Google puede usar tus entradas para mejorar sus servicios.", "helpMistral": "Regístrate, elige el plan gratuito «Experiment» (se necesita un número de teléfono) y crea una clave en «API Keys».", "helpAnthropic": "Inicia sesión en Claude Console, añade saldo en «Billing» y crea una clave en «API keys». El uso se cobra por solicitud; una suscripción a Claude.ai no incluye acceso a la API.", "helpOllama": "No hace falta clave. Instala Ollama, descarga un modelo (p. ej. ollama pull llama3.2) y pulsa Obtener modelos. Si esta página no se abre desde localhost, permítela con OLLAMA_ORIGINS.", "helpLmstudio": "No hace falta clave. Carga un modelo en LM Studio, inicia el servidor en «Developer» y activa CORS.", "showModels": "Mostrar modelos", "modelsFree": "Modelos gratuitos", "modelsOther": "Otros modelos", "modelsLoaded": "{n} modelos cargados. Elige uno con ▾ junto a los campos de modelo o empieza a escribir."}, "nn": {"button": "Tilbakemelding", "settings": "KI-innstillingar", "response": "Svaret ditt", "busy": "Hentar tilbakemelding…", "cancelled": "Avbrote.", "stale": "Svaret ditt er endra. Be om ny tilbakemelding.", "copy": "Kopier instruksjon", "copied": "Kopiert", "save": "Lagre innstillingar", "saved": "Innstillingane er lagra.", "cancel": "Avbryt", "images": "Last opp bilete", "clear": "Fjern bilete", "storage": "Lagring", "session": "Denne fana", "local": "Hugs på denne eininga", "mode": "Modus", "api": "Direkte API", "url": "API-basisadresse", "key": "Personleg API-nøkkel", "model": "Modell", "models": "Hent modellar", "privacy": "Direkte tilbakemelding sender svaret, konteksten og bileta til den valde tilbydaren.", "imageNote": "PNG, JPEG eller WebP; høgst tre bilete, 8 MiB kvar og 12 MiB til saman. Bilete blir ikkje lagra i nettlesaren.", "prompt": "Lim inn denne instruksjonen i den valde KI-chatten.", "choose": "Vel ein modell", "legacy": "Bruk lagra innstillingar frå", "legacyEarlier": "ai-feedback (tidlegare versjon)", "invalidImage": "Bruk PNG-, JPEG- eller WebP-bilete innanfor storleiksgrensa.", "hint": "Hint", "attachImages": "Legg òg ved desse bileta i KI-chatten.", "generatorModel": "Modell for å lage oppgåver", "correctReading": "KI-en misforstod svaret mitt", "correctionLabel": "Kva las eller forstod KI-en feil?", "correctionHelp": "Vis til ei linje eller ein detalj på dette biletet, til dømes: «Eksponenten på linje 3 er −2.» Du får eitt svar på presiseringa. Endra eller nytt arbeid krev ei ny opplasting.", "updateFeedback": "Oppdater tilbakemeldinga", "correctionNote": "Di presisering:", "correctionClosed": "Presiseringa er behandla. Last opp ei ny side for endra eller nytt arbeid.", "correctionRestart": "Tilbakemeldinga starta på nytt på hint 1.", "correctionSettingsChanged": "Innstillingane for tilbakemelding er endra. Be om ny tilbakemelding før du korrigerer lesinga.", "timedOut": "Tilbydaren brukte for lang tid på å svare. Prøv igjen, eller vel ein raskare modell.", "incomplete": "Svaret frå tilbydaren stoppa før det var ferdig. Prøv igjen.", "tooLong": "Svaret frå tilbydaren var for langt. Prøv igjen, eller vel ein annan modell.", "presets": "Vel tilbydar", "groupFree": "Gratis nettenester", "groupPaid": "Betalte nettenester", "groupLocal": "Lokalt (denne maskina)", "keyLink": "Hent nøkkelen her:", "installLink": "Last ned:", "urlHelpLabel": "Korleis får eg tilgang?", "urlHelp": "Alle tenester med eit OpenAI-kompatibelt API fungerer, til dømes KI-tenesta til lærestaden din, og det gjer òg Claude (Anthropic). Vel ein tilbydar med ▾ i kanten av feltet; denne ⓘ viser då korleis du får ein nøkkel der.", "helpOpenrouter": "Registrer deg gratis og lag ein nøkkel under «Keys». Gratis modellar sluttar på «:free» og har ei dagleg grense.", "helpCerebras": "Registrer deg gratis og lag ein nøkkel under «API Keys». Gratisnivået held for øvingsoppgåver.", "helpGemini": "Logg inn med ein Google-konto og vel «Create API key». På gratisnivået kan Google bruke det du skriv til å forbetre tenestene sine.", "helpMistral": "Registrer deg, vel gratisplanen «Experiment» (telefonnummer krevst) og lag ein nøkkel under «API Keys».", "helpAnthropic": "Logg inn i Claude Console, fyll på kreditt under «Billing» og lag ein nøkkel under «API keys». Bruken blir fakturert per førespurnad; eit Claude.ai-abonnement gir ikkje API-tilgang.", "helpOllama": "Ingen nøkkel nødvendig. Installer Ollama, last ned ein modell (t.d. ollama pull llama3.2) og klikk Hent modellar. Er sida ikkje opna frå localhost, tillat ho med OLLAMA_ORIGINS.", "helpLmstudio": "Ingen nøkkel nødvendig. Last inn ein modell i LM Studio, start serveren under «Developer» og slå på CORS.", "showModels": "Vis modellar", "modelsFree": "Gratis modellar", "modelsOther": "Andre modellar", "modelsLoaded": "{n} modellar lasta inn. Vel med ▾ ved modellfelta eller byrj å skrive."}};
+  const locale = {"en": {"button": "Feedback", "settings": "Feedback settings", "response": "Your response", "busy": "Getting feedback…", "cancelled": "Feedback cancelled.", "stale": "Your response changed. Request feedback again for the current version.", "copy": "Copy prompt", "copied": "Copied", "save": "Save settings", "saved": "Settings saved.", "cancel": "Cancel", "images": "Upload images", "clear": "Remove images", "storage": "Storage", "session": "This tab", "local": "Remember on this device", "mode": "Mode", "api": "Direct API", "url": "API base URL", "key": "Personal API key", "model": "Model", "models": "Fetch models", "privacy": "Direct feedback sends your response, selected context and images to the chosen provider.", "imageNote": "PNG, JPEG or WebP; up to three images, 8 MiB each and 12 MiB total. Images are not saved in browser storage.", "prompt": "Paste this prompt into your chosen AI chat.", "choose": "Choose a model", "legacy": "Use saved settings from", "legacyEarlier": "ai-feedback (earlier version)", "invalidImage": "Use PNG, JPEG or WebP images within the size limit.", "hint": "Hint", "attachImages": "Attach these images in your AI chat as well.", "generatorModel": "Model for generating problems", "correctReading": "The AI misunderstood my work", "correctionLabel": "What did the AI misread or misunderstand?", "correctionHelp": "Point to a line or feature on this uploaded page, for example: “The exponent on line 3 is −2.” One correction reply; changed or additional work needs a new upload.", "updateFeedback": "Update feedback", "correctionNote": "Your correction:", "correctionClosed": "Correction complete. For changed or additional work, upload a new page.", "correctionRestart": "Feedback restarted at hint 1.", "correctionSettingsChanged": "The feedback settings changed. Request fresh feedback before correcting its reading.", "timedOut": "The provider took too long to answer. Try again, or choose a faster model.", "incomplete": "The provider’s reply broke off before it was complete. Try again.", "tooLong": "The provider’s reply was too long. Try again, or choose another model.", "presets": "Choose a provider", "groupFree": "Free online services", "groupPaid": "Paid online services", "groupLocal": "Local (this computer)", "keyLink": "Get your key here:", "installLink": "Download:", "urlHelpLabel": "How do I get access?", "urlHelp": "Any service with an OpenAI-compatible API works, for example your university's AI service, and so does Claude (Anthropic). Use ▾ at the edge of the field to choose a provider; this ⓘ then shows how to get a key there.", "helpOpenrouter": "Sign up for free and create a key under “Keys”. Free models end in “:free” and have a daily limit.", "helpCerebras": "Sign up for free and create a key under “API Keys”. The free tier is enough for exercises.", "helpGemini": "Sign in with a Google account and choose “Create API key”. On the free tier Google may use your inputs to improve its services.", "helpMistral": "Sign up, choose the free “Experiment” plan (a phone number is required) and create a key under “API Keys”.", "helpAnthropic": "Sign in to the Claude Console, add credit under “Billing” and create a key under “API keys”. Use is billed per request; a Claude.ai subscription does not include API access.", "helpOllama": "No key needed. Install Ollama, load a model (e.g. ollama pull llama3.2) and click Fetch models. If this page is not opened from localhost, allow it with OLLAMA_ORIGINS.", "helpLmstudio": "No key needed. Load a model in LM Studio, start the server under “Developer” and turn on CORS.", "showModels": "Show models", "modelsFree": "Free models", "modelsOther": "Other models", "modelsLoaded": "{n} models loaded. Choose one with ▾ next to the model fields or start typing.", "forgetKey": "Forget saved key", "settingsChanged": "Feedback settings changed. Reopen settings and try again.", "storageFailed": "Could not update or remove saved settings. Check your browser storage before continuing.", "pageOnly": "Your browser could not save the settings. They apply to this page only.", "needKey": "Enter the API key for this provider.", "invalidURL": "Use a valid API base URL.", "modelsFailed": "Could not fetch models. Check the address and key."}, "de": {"button": "Feedback", "settings": "KI-Feedback einrichten", "response": "Deine Antwort", "busy": "Feedback wird geladen…", "cancelled": "Feedback abgebrochen.", "stale": "Deine Antwort hat sich geändert. Fordere erneut Feedback an.", "copy": "Prompt kopieren", "copied": "Kopiert", "save": "Einstellungen speichern", "saved": "Einstellungen gespeichert.", "cancel": "Abbrechen", "images": "Bilder hochladen", "clear": "Bilder entfernen", "storage": "Speicherung", "session": "Dieser Tab", "local": "Auf diesem Gerät merken", "mode": "Modus", "api": "Direkte API", "url": "API-Basis-URL", "key": "Persönlicher API-Schlüssel", "model": "Modell", "models": "Modelle abrufen", "privacy": "Direktes Feedback sendet deine Antwort, Kontext und Bilder an den gewählten Anbieter.", "imageNote": "PNG, JPEG oder WebP; höchstens drei Bilder, je 8 MiB und insgesamt 12 MiB. Bilder werden nicht dauerhaft gespeichert.", "prompt": "Füge diesen Prompt in deinen KI-Chat ein.", "choose": "Modell wählen", "legacy": "Gespeicherte Einstellungen übernehmen von", "legacyEarlier": "ai-feedback (frühere Version)", "invalidImage": "Verwende PNG-, JPEG- oder WebP-Bilder innerhalb der Größenbegrenzung.", "hint": "Hinweis", "attachImages": "Füge diese Bilder ebenfalls in deinem KI-Chat an.", "generatorModel": "Modell zum Erstellen von Aufgaben", "correctReading": "Die KI hat meine Arbeit missverstanden", "correctionLabel": "Was hat die KI falsch gelesen oder verstanden?", "correctionHelp": "Verweise auf eine Zeile oder ein Detail auf dieser hochgeladenen Seite, etwa: „Der Exponent in Zeile 3 ist −2.“ Es gibt eine Antwort auf die Klarstellung. Geänderte oder zusätzliche Arbeit erfordert einen neuen Upload.", "updateFeedback": "Feedback aktualisieren", "correctionNote": "Deine Klarstellung:", "correctionClosed": "Klarstellung abgeschlossen. Lade für geänderte oder zusätzliche Arbeit eine neue Seite hoch.", "correctionRestart": "Das Feedback beginnt wieder bei Hinweis 1.", "correctionSettingsChanged": "Die Feedback-Einstellungen haben sich geändert. Fordere neues Feedback an, bevor du die Lesart korrigierst.", "timedOut": "Der Anbieter hat zu lange für die Antwort gebraucht. Versuche es erneut oder wähle ein schnelleres Modell.", "incomplete": "Die Antwort des Anbieters brach ab, bevor sie vollständig war. Versuche es erneut.", "tooLong": "Die Antwort des Anbieters war zu lang. Versuche es erneut oder wähle ein anderes Modell.", "presets": "Anbieter auswählen", "groupFree": "Kostenlose Online-Dienste", "groupPaid": "Kostenpflichtige Online-Dienste", "groupLocal": "Lokal (dieser Rechner)", "keyLink": "Schlüssel gibt es hier:", "installLink": "Download:", "urlHelpLabel": "Wie bekomme ich Zugang?", "urlHelp": "Es funktioniert jeder Dienst mit OpenAI-kompatibler API, z. B. auch der KI-Dienst deiner Hochschule, und ebenso Claude (Anthropic). Über ▾ am Rand des Feldes wählst du einen Anbieter; dieses ⓘ zeigt dann, wie du dort einen Schlüssel bekommst.", "helpOpenrouter": "Kostenlos registrieren und unter „Keys“ einen Schlüssel erstellen. Kostenlose Modelle enden auf „:free“ und haben ein Tageslimit.", "helpCerebras": "Kostenlos registrieren und unter „API Keys“ einen Schlüssel erstellen. Das kostenlose Kontingent reicht für Übungen.", "helpGemini": "Mit einem Google-Konto anmelden und „API-Schlüssel erstellen“ wählen. Im kostenlosen Kontingent darf Google deine Eingaben zur Verbesserung seiner Dienste nutzen.", "helpMistral": "Registrieren, den kostenlosen Plan „Experiment“ wählen (Telefonnummer nötig) und unter „API Keys“ einen Schlüssel erstellen.", "helpAnthropic": "Melde dich in der Claude Console an, lade unter „Billing“ Guthaben auf und erstelle unter „API keys“ einen Schlüssel. Die Nutzung wird pro Anfrage abgerechnet; ein Claude.ai-Abo enthält keinen API-Zugang.", "helpOllama": "Kein Schlüssel nötig. Ollama installieren, ein Modell laden (z. B. ollama pull llama3.2) und „Modelle abrufen“ klicken. Ist diese Seite nicht über localhost geöffnet, sie mit OLLAMA_ORIGINS erlauben.", "helpLmstudio": "Kein Schlüssel nötig. In LM Studio ein Modell laden, unter „Developer“ den Server starten und CORS einschalten.", "showModels": "Modelle anzeigen", "modelsFree": "Kostenlose Modelle", "modelsOther": "Weitere Modelle", "modelsLoaded": "{n} Modelle geladen. Über ▾ an den Modell-Feldern auswählen oder einfach lostippen.", "forgetKey": "Gespeicherten Schlüssel löschen", "settingsChanged": "Die KI-Einstellungen haben sich geändert. Öffne sie erneut und versuche es noch einmal.", "storageFailed": "Die gespeicherten Einstellungen konnten nicht aktualisiert oder gelöscht werden. Prüfe den Browserspeicher, bevor du fortfährst.", "pageOnly": "Der Browser konnte die Einstellungen nicht speichern. Sie gelten nur für diese Seite.", "needKey": "Gib den API-Schlüssel für diesen Anbieter ein.", "invalidURL": "Gib eine gültige API-Basis-URL ein.", "modelsFailed": "Modelle konnten nicht abgerufen werden. Prüfe Adresse und Schlüssel."}, "nb": {"button": "Tilbakemelding", "settings": "Innstillinger for KI", "response": "Svaret ditt", "busy": "Henter tilbakemelding…", "cancelled": "Avbrutt.", "stale": "Svaret ditt er endret. Be om ny tilbakemelding.", "copy": "Kopier instruksjon", "copied": "Kopiert", "save": "Lagre innstillinger", "saved": "Innstillinger lagret.", "cancel": "Avbryt", "images": "Last opp bilder", "clear": "Fjern bilder", "storage": "Lagring", "session": "Denne fanen", "local": "Husk på denne enheten", "mode": "Modus", "api": "Direkte API", "url": "API-adresse", "key": "Personlig API-nøkkel", "model": "Modell", "models": "Hent modeller", "privacy": "Direkte tilbakemelding sender svaret, konteksten og bildene til valgt leverandør.", "imageNote": "PNG, JPEG eller WebP; opptil tre bilder, 8 MiB hver og 12 MiB totalt. Bilder lagres ikke i nettleserlagringen.", "prompt": "Lim inn instruksjonen i din valgte KI-chat.", "choose": "Velg modell", "legacy": "Bruk lagrede innstillinger fra", "legacyEarlier": "ai-feedback (tidligere versjon)", "invalidImage": "Bruk PNG-, JPEG- eller WebP-bilder innenfor størrelsesgrensen.", "hint": "Hint", "attachImages": "Legg også ved disse bildene i KI-chatten.", "generatorModel": "Modell for å lage oppgaver", "correctReading": "KI-en misforsto besvarelsen min", "correctionLabel": "Hva leste eller forsto KI-en feil?", "correctionHelp": "Vis til en linje eller detalj på dette bildet, for eksempel: «Eksponenten på linje 3 er −2.» Du får ett svar på presiseringen. Endret eller nytt arbeid krever en ny opplasting.", "updateFeedback": "Oppdater tilbakemeldingen", "correctionNote": "Din presisering:", "correctionClosed": "Presiseringen er behandlet. Last opp en ny side for endret eller nytt arbeid.", "correctionRestart": "Tilbakemeldingen startet på nytt på hint 1.", "correctionSettingsChanged": "Innstillingene for tilbakemelding er endret. Be om ny tilbakemelding før du korrigerer lesingen.", "timedOut": "Leverandøren brukte for lang tid på å svare. Prøv igjen, eller velg en raskere modell.", "incomplete": "Svaret fra leverandøren stoppet før det var ferdig. Prøv igjen.", "tooLong": "Svaret fra leverandøren var for langt. Prøv igjen, eller velg en annen modell.", "presets": "Velg leverandør", "groupFree": "Gratis nettjenester", "groupPaid": "Betalte nettjenester", "groupLocal": "Lokalt (denne maskinen)", "keyLink": "Hent nøkkelen her:", "installLink": "Last ned:", "urlHelpLabel": "Hvordan får jeg tilgang?", "urlHelp": "Alle tjenester med et OpenAI-kompatibelt API fungerer, for eksempel KI-tjenesten til lærestedet ditt, og det gjør også Claude (Anthropic). Velg en leverandør med ▾ i kanten av feltet; denne ⓘ viser da hvordan du får en nøkkel der.", "helpOpenrouter": "Registrer deg gratis og lag en nøkkel under «Keys». Gratis modeller slutter på «:free» og har en daglig grense.", "helpCerebras": "Registrer deg gratis og lag en nøkkel under «API Keys». Gratisnivået holder for øvingsoppgaver.", "helpGemini": "Logg inn med en Google-konto og velg «Create API key». På gratisnivået kan Google bruke det du skriver til å forbedre tjenestene sine.", "helpMistral": "Registrer deg, velg gratisplanen «Experiment» (telefonnummer kreves) og lag en nøkkel under «API Keys».", "helpAnthropic": "Logg inn i Claude Console, fyll på kreditt under «Billing» og lag en nøkkel under «API keys». Bruken faktureres per forespørsel; et Claude.ai-abonnement gir ikke API-tilgang.", "helpOllama": "Ingen nøkkel nødvendig. Installer Ollama, last ned en modell (f.eks. ollama pull llama3.2) og klikk Hent modeller. Er siden ikke åpnet fra localhost, tillat den med OLLAMA_ORIGINS.", "helpLmstudio": "Ingen nøkkel nødvendig. Last inn en modell i LM Studio, start serveren under «Developer» og slå på CORS.", "showModels": "Vis modeller", "modelsFree": "Gratis modeller", "modelsOther": "Andre modeller", "modelsLoaded": "{n} modeller lastet inn. Velg med ▾ ved modellfeltene eller begynn å skrive.", "forgetKey": "Slett lagret nøkkel", "settingsChanged": "KI-innstillingene er endret. Åpne innstillingene på nytt og prøv igjen.", "storageFailed": "Kunne ikke oppdatere eller fjerne lagrede innstillinger. Sjekk lagringen i nettleseren før du fortsetter.", "pageOnly": "Nettleseren kunne ikke lagre innstillingene. De gjelder bare på denne siden.", "needKey": "Skriv inn API-nøkkelen for denne leverandøren.", "invalidURL": "Bruk en gyldig API-adresse.", "modelsFailed": "Kunne ikke hente modellene. Sjekk adressen og nøkkelen."}, "es": {"button": "Comentarios", "settings": "Configurar IA", "response": "Tu respuesta", "busy": "Obteniendo comentarios…", "cancelled": "Cancelado.", "stale": "Tu respuesta ha cambiado. Solicita comentarios de nuevo.", "copy": "Copiar instrucciones", "copied": "Copiado", "save": "Guardar configuración", "saved": "Configuración guardada.", "cancel": "Cancelar", "images": "Subir imágenes", "clear": "Quitar imágenes", "storage": "Almacenamiento", "session": "Esta pestaña", "local": "Recordar en este dispositivo", "mode": "Modo", "api": "API directa", "url": "URL base de la API", "key": "Clave API personal", "model": "Modelo", "models": "Obtener modelos", "privacy": "Los comentarios directos envían tu respuesta, contexto e imágenes al proveedor elegido.", "imageNote": "PNG, JPEG o WebP; hasta tres imágenes, 8 MiB cada una y 12 MiB en total. Las imágenes no se guardan en el almacenamiento del navegador.", "prompt": "Pega estas instrucciones en tu chat de IA.", "choose": "Elegir modelo", "legacy": "Usar configuración guardada de", "legacyEarlier": "ai-feedback (versión anterior)", "invalidImage": "Usa imágenes PNG, JPEG o WebP dentro del límite de tamaño.", "hint": "Pista", "attachImages": "Adjunta también estas imágenes en tu chat de IA.", "generatorModel": "Modelo para generar problemas", "correctReading": "La IA ha malinterpretado mi trabajo", "correctionLabel": "¿Qué ha leído o interpretado mal la IA?", "correctionHelp": "Indica una línea o un detalle de esta página, por ejemplo: «El exponente de la línea 3 es −2». Recibirás una respuesta a la aclaración. El trabajo modificado o adicional requiere una nueva imagen.", "updateFeedback": "Actualizar comentarios", "correctionNote": "Tu aclaración:", "correctionClosed": "Aclaración completada. Sube una nueva página para evaluar trabajo modificado o adicional.", "correctionRestart": "Los comentarios vuelven a la pista 1.", "correctionSettingsChanged": "La configuración de los comentarios ha cambiado. Solicita nuevos comentarios antes de corregir la lectura.", "timedOut": "El proveedor tardó demasiado en responder. Inténtalo de nuevo o elige un modelo más rápido.", "incomplete": "La respuesta del proveedor se interrumpió antes de completarse. Inténtalo de nuevo.", "tooLong": "La respuesta del proveedor era demasiado larga. Inténtalo de nuevo o elige otro modelo.", "presets": "Elegir proveedor", "groupFree": "Servicios en línea gratuitos", "groupPaid": "Servicios en línea de pago", "groupLocal": "Local (este equipo)", "keyLink": "Consigue tu clave aquí:", "installLink": "Descarga:", "urlHelpLabel": "¿Cómo obtengo acceso?", "urlHelp": "Funciona cualquier servicio con una API compatible con OpenAI, por ejemplo el servicio de IA de tu universidad, y también Claude (Anthropic). Con ▾ en el borde del campo eliges un proveedor; esta ⓘ muestra entonces cómo conseguir una clave allí.", "helpOpenrouter": "Regístrate gratis y crea una clave en «Keys». Los modelos gratuitos terminan en «:free» y tienen un límite diario.", "helpCerebras": "Regístrate gratis y crea una clave en «API Keys». El nivel gratuito basta para los ejercicios.", "helpGemini": "Inicia sesión con una cuenta de Google y elige «Create API key». En el nivel gratuito, Google puede usar tus entradas para mejorar sus servicios.", "helpMistral": "Regístrate, elige el plan gratuito «Experiment» (se necesita un número de teléfono) y crea una clave en «API Keys».", "helpAnthropic": "Inicia sesión en Claude Console, añade saldo en «Billing» y crea una clave en «API keys». El uso se cobra por solicitud; una suscripción a Claude.ai no incluye acceso a la API.", "helpOllama": "No hace falta clave. Instala Ollama, descarga un modelo (p. ej. ollama pull llama3.2) y pulsa Obtener modelos. Si esta página no se abre desde localhost, permítela con OLLAMA_ORIGINS.", "helpLmstudio": "No hace falta clave. Carga un modelo en LM Studio, inicia el servidor en «Developer» y activa CORS.", "showModels": "Mostrar modelos", "modelsFree": "Modelos gratuitos", "modelsOther": "Otros modelos", "modelsLoaded": "{n} modelos cargados. Elige uno con ▾ junto a los campos de modelo o empieza a escribir.", "forgetKey": "Eliminar clave guardada", "settingsChanged": "La configuración ha cambiado. Ábrela de nuevo y vuelve a intentarlo.", "storageFailed": "No se pudo actualizar o eliminar la configuración guardada. Revisa el almacenamiento del navegador antes de continuar.", "pageOnly": "El navegador no pudo guardar la configuración. Solo se aplica a esta página.", "needKey": "Introduce la clave API de este proveedor.", "invalidURL": "Usa una URL base de API válida.", "modelsFailed": "No se pudieron obtener los modelos. Comprueba la dirección y la clave."}, "nn": {"button": "Tilbakemelding", "settings": "KI-innstillingar", "response": "Svaret ditt", "busy": "Hentar tilbakemelding…", "cancelled": "Avbrote.", "stale": "Svaret ditt er endra. Be om ny tilbakemelding.", "copy": "Kopier instruksjon", "copied": "Kopiert", "save": "Lagre innstillingar", "saved": "Innstillingane er lagra.", "cancel": "Avbryt", "images": "Last opp bilete", "clear": "Fjern bilete", "storage": "Lagring", "session": "Denne fana", "local": "Hugs på denne eininga", "mode": "Modus", "api": "Direkte API", "url": "API-basisadresse", "key": "Personleg API-nøkkel", "model": "Modell", "models": "Hent modellar", "privacy": "Direkte tilbakemelding sender svaret, konteksten og bileta til den valde tilbydaren.", "imageNote": "PNG, JPEG eller WebP; høgst tre bilete, 8 MiB kvar og 12 MiB til saman. Bilete blir ikkje lagra i nettlesaren.", "prompt": "Lim inn denne instruksjonen i den valde KI-chatten.", "choose": "Vel ein modell", "legacy": "Bruk lagra innstillingar frå", "legacyEarlier": "ai-feedback (tidlegare versjon)", "invalidImage": "Bruk PNG-, JPEG- eller WebP-bilete innanfor storleiksgrensa.", "hint": "Hint", "attachImages": "Legg òg ved desse bileta i KI-chatten.", "generatorModel": "Modell for å lage oppgåver", "correctReading": "KI-en misforstod svaret mitt", "correctionLabel": "Kva las eller forstod KI-en feil?", "correctionHelp": "Vis til ei linje eller ein detalj på dette biletet, til dømes: «Eksponenten på linje 3 er −2.» Du får eitt svar på presiseringa. Endra eller nytt arbeid krev ei ny opplasting.", "updateFeedback": "Oppdater tilbakemeldinga", "correctionNote": "Di presisering:", "correctionClosed": "Presiseringa er behandla. Last opp ei ny side for endra eller nytt arbeid.", "correctionRestart": "Tilbakemeldinga starta på nytt på hint 1.", "correctionSettingsChanged": "Innstillingane for tilbakemelding er endra. Be om ny tilbakemelding før du korrigerer lesinga.", "timedOut": "Tilbydaren brukte for lang tid på å svare. Prøv igjen, eller vel ein raskare modell.", "incomplete": "Svaret frå tilbydaren stoppa før det var ferdig. Prøv igjen.", "tooLong": "Svaret frå tilbydaren var for langt. Prøv igjen, eller vel ein annan modell.", "presets": "Vel tilbydar", "groupFree": "Gratis nettenester", "groupPaid": "Betalte nettenester", "groupLocal": "Lokalt (denne maskina)", "keyLink": "Hent nøkkelen her:", "installLink": "Last ned:", "urlHelpLabel": "Korleis får eg tilgang?", "urlHelp": "Alle tenester med eit OpenAI-kompatibelt API fungerer, til dømes KI-tenesta til lærestaden din, og det gjer òg Claude (Anthropic). Vel ein tilbydar med ▾ i kanten av feltet; denne ⓘ viser då korleis du får ein nøkkel der.", "helpOpenrouter": "Registrer deg gratis og lag ein nøkkel under «Keys». Gratis modellar sluttar på «:free» og har ei dagleg grense.", "helpCerebras": "Registrer deg gratis og lag ein nøkkel under «API Keys». Gratisnivået held for øvingsoppgåver.", "helpGemini": "Logg inn med ein Google-konto og vel «Create API key». På gratisnivået kan Google bruke det du skriv til å forbetre tenestene sine.", "helpMistral": "Registrer deg, vel gratisplanen «Experiment» (telefonnummer krevst) og lag ein nøkkel under «API Keys».", "helpAnthropic": "Logg inn i Claude Console, fyll på kreditt under «Billing» og lag ein nøkkel under «API keys». Bruken blir fakturert per førespurnad; eit Claude.ai-abonnement gir ikkje API-tilgang.", "helpOllama": "Ingen nøkkel nødvendig. Installer Ollama, last ned ein modell (t.d. ollama pull llama3.2) og klikk Hent modellar. Er sida ikkje opna frå localhost, tillat ho med OLLAMA_ORIGINS.", "helpLmstudio": "Ingen nøkkel nødvendig. Last inn ein modell i LM Studio, start serveren under «Developer» og slå på CORS.", "showModels": "Vis modellar", "modelsFree": "Gratis modellar", "modelsOther": "Andre modellar", "modelsLoaded": "{n} modellar lasta inn. Vel med ▾ ved modellfelta eller byrj å skrive.", "forgetKey": "Slett lagra nøkkel", "settingsChanged": "KI-innstillingane er endra. Opne innstillingane på nytt og prøv igjen.", "storageFailed": "Kunne ikkje oppdatere eller fjerne lagra innstillingar. Sjekk lagringa i nettlesaren før du held fram.", "pageOnly": "Nettlesaren kunne ikkje lagre innstillingane. Dei gjeld berre på denne sida.", "needKey": "Skriv inn API-nøkkelen for denne tilbydaren.", "invalidURL": "Bruk ei gyldig API-adresse.", "modelsFailed": "Kunne ikkje hente modellane. Sjekk adressa og nøkkelen."}};
   // END GENERATED FEEDBACK STRINGS
   // The widget's texts for a language: the shared resolver's chain (nn -> nn, nb, en; no -> nb), key by
   // key, so a key the language lacks comes from the next language of the chain. The resolver itself
@@ -69,24 +69,127 @@
   function errorText(error, L) { return L[ERROR_TEXT[error?.code]] || error?.message || String(error); }
   function button(text) { const el = node('button', text, 'ai-feedback-button'); el.type = 'button'; return el; }
   function store(kind) { try { return root[kind === 'local' ? 'localStorage' : 'sessionStorage']; } catch { return null; } }
-  // The copy kept for this page when storage is unavailable; it belongs to one site's key.
-  let memoryConfig = null, memoryKey = '';
-  // The API key lives in the browser tab (sessionStorage) unless the author or the
-  // learner chooses 'local' (author: `ai-feedback: storage: local`; learner: "Remember
-  // on this device"). A local record is read first; its `storage` shows 'local' in the
-  // settings, and saving the settings with another choice removes that copy (saveConfig).
-  // Only this site's record is read.
-  function loadConfig() {
-    for (const kind of ['local', 'session']) {
-      try { const saved = JSON.parse(store(kind)?.getItem(configKey()) || 'null'); if (saved) return { generatorModel: root.__aiFeedbackConfig?.generatorModel || '', ...saved, storage: kind }; } catch {}
-    }
-    if (memoryConfig && memoryKey === configKey()) return { ...memoryConfig };
-    return { mode: root.__aiFeedbackConfig?.mode || 'copy', storage: root.__aiFeedbackConfig?.storage || 'session', baseUrl: root.__aiFeedbackConfig?.baseUrl || '', model: root.__aiFeedbackConfig?.model || '', generatorModel: root.__aiFeedbackConfig?.generatorModel || '', apiKey: '' };
+  // Only this module reads the browser's credential. A public settings snapshot
+  // carries a revision so activities can detect changes without retaining a key.
+  // This limits accidental disclosure; same-origin scripts can still read Web Storage.
+  let memoryConfig = null, storageFailure = '';
+  function record(kind, name) {
+    try { return JSON.parse(store(kind)?.getItem(name) || 'null'); } catch { return null; }
   }
+  function current() {
+    const name = configKey(), defaults = root.__aiFeedbackConfig || {};
+    for (const kind of ['local', 'session']) {
+      const saved = record(kind, name);
+      if (saved) {
+        memoryConfig = null;
+        return { generatorModel: defaults.generatorModel || '', ...saved, storage: kind };
+      }
+    }
+    if (memoryConfig?.name === name) return memoryConfig.config;
+    return { mode: defaults.mode || 'copy', storage: defaults.storage || 'session', baseUrl: defaults.baseUrl || '',
+      model: defaults.model || '', generatorModel: defaults.generatorModel || '', apiKey: '' };
+  }
+  function preferences(cfg) {
+    const { mode, storage, baseUrl, model, generatorModel } = cfg;
+    return { mode, storage, baseUrl, model, generatorModel };
+  }
+  function publicConfig(cfg) {
+    return { ...preferences(cfg), hasApiKey: !!cfg.apiKey, revision: cfg.revision || '' };
+  }
+  function loadConfig() { return publicConfig(current()); }
+  function endpoint(value) {
+    try {
+      const url = new URL(value);
+      if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash)
+        return url.href.replace(/\/+$/, '');
+    } catch {}
+    return '';
+  }
+  function fingerprint(cfg) {
+    return JSON.stringify([configKey(), cfg.storage, cfg.revision, cfg.mode, cfg.baseUrl, cfg.model, cfg.generatorModel, !!cfg.hasApiKey]);
+  }
+  function changed() { return new F.FeedbackError('CONFIGURATION', lang().settingsChanged); }
+  function ensureCurrent(expected) {
+    const saved = current();
+    if (expected !== fingerprint(publicConfig(saved))) throw changed();
+    return saved;
+  }
+  function notifyChange() { document.dispatchEvent(new CustomEvent('ai-feedback:settings-change')); }
+  // An opener may have given a new tab a copy of sessionStorage. Invalidate
+  // copies of this revision only, leaving independent tab settings alone.
+  let channel;
+  try {
+    channel = new BroadcastChannel('ai-feedback-config-v2');
+    channel.onmessage = ({data}) => {
+      if (data?.name !== configKey() || !data.revision || record('session', data.name)?.revision !== data.revision) return;
+      try { store('session').removeItem(data.name); } catch { storageFailure = data.name; }
+      notifyChange();
+    };
+  } catch {}
+  root.addEventListener('storage', event => {
+    if (event.key !== null && event.key !== configKey()) return;
+    memoryConfig = null;
+    // A remembered setting supersedes an older tab setting. Leaving that
+    // tab copy behind would bring it back when the remembered one is removed.
+    if (event.newValue && record('local', configKey())) {
+      try { store('session')?.removeItem(configKey()); } catch { storageFailure = configKey(); }
+    }
+    notifyChange();
+  });
   function saveConfig(config) {
-    memoryConfig = { ...config }; memoryKey = configKey();
-    try { store(config.storage)?.setItem(configKey(), JSON.stringify(config)); store(config.storage === 'local' ? 'session' : 'local')?.removeItem(configKey()); } catch {}
-    if (root.document) root.document.dispatchEvent(new CustomEvent('ai-feedback:settings-change'));
+    const name = configKey(), previous = current();
+    if (config.revision !== undefined && config.revision !== (previous.revision || '')) throw changed();
+    const kind = config.storage === 'local' ? 'local' : 'session';
+    const keep = config.hasApiKey && config.apiKey === undefined && endpoint(config.baseUrl) === endpoint(previous.baseUrl);
+    const saved = { ...preferences(config), storage: kind, apiKey: keep ? previous.apiKey : config.apiKey || '',
+      revision: root.crypto?.randomUUID?.() || Date.now() + '-' + Math.random() };
+    const target = store(kind), other = store(kind === 'local' ? 'session' : 'local');
+    const serialized = JSON.stringify(saved);
+    memoryConfig = null;
+    let status = 'saved';
+    try {
+      target.setItem(name, serialized);
+      if (target.getItem(name) !== serialized) throw new Error();
+      if (other?.getItem(name) != null) {
+        other.removeItem(name);
+        if (other.getItem(name) !== null) throw new Error();
+      }
+    } catch {
+      // Forget can still remove credentials when a quota blocks setItem.
+      if (previous.apiKey && !saved.apiKey) {
+        for (const area of [target, other]) {
+          try { area?.removeItem(name); } catch {}
+        }
+      }
+      // Never shadow an existing record after a failed rotation or deletion.
+      // Keep a page-only copy solely when neither store holds a setting.
+      if (record('local', name) || record('session', name)) status = 'storageFailed';
+      else { memoryConfig = { name, config: saved }; status = 'pageOnly'; }
+    }
+    storageFailure = status === 'storageFailed' ? name : '';
+    if (!storageFailure && previous.apiKey && previous.storage === 'session' && previous.revision) {
+      try { channel?.postMessage({ name, revision: previous.revision }); } catch {}
+    }
+    notifyChange();
+    return status;
+  }
+  // Both transports, including SDK pagination and retries, resolve the
+  // credential at the last possible point. Do not follow a provider redirect
+  // with an authenticated request.
+  function providerFetch(base, models, resolveKey) {
+    const claude = F.isClaude(base);
+    const expected = claude ? new URL(base).origin + '/v1/' + (models ? 'models' : 'messages')
+      : base + (models ? '/models' : '/chat/completions');
+    return (input, init = {}) => {
+      if (storageFailure === configKey()) throw new F.FeedbackError('CONFIGURATION', lang().storageFailed);
+      const url = new URL(input);
+      if (url.origin + url.pathname !== expected) throw changed();
+      const key = resolveKey();
+      const headers = claude ? Object.fromEntries(init.headers) : { ...init.headers };
+      if (claude && !key) throw new F.FeedbackError('CONFIGURATION', lang().needKey);
+      if (key) headers[claude ? 'X-Api-Key' : 'Authorization'] = claude ? key : 'Bearer ' + key;
+      return root.fetch(input, { ...init, headers, redirect: 'error' });
+    };
   }
   // Suggestions for the API base URL (feedback-core.js posts to <base>/chat/completions,
   // or uses the Anthropic SDK for api.anthropic.com): services students can use without
@@ -117,7 +220,7 @@
     settings.id = 'ai-feedback-settings';
     settings.setAttribute('aria-labelledby', root.CTMSettings ? 'ctm-settings-ai-title' : 'ai-feedback-settings-title');
     const title = node('h2', L.settings); title.id = 'ai-feedback-settings-title';
-    const close = button(L.cancel); close.onclick = closeSettings;
+    const close = button(L.cancel); close.onclick = () => { discard(); closeSettings(); };
     if (!root.CTMSettings) settings.append(title, close);
     const form = node('div', undefined, 'ai-feedback-settings-grid');
     const fields = {};
@@ -220,39 +323,106 @@
     });
     for (const c of modelCombos) c.setItems([]);
     field('storage', L.storage, [['session', L.session], ['local', L.local]]);
-    function populate(cfg) { for (const [k, v] of Object.entries(cfg)) if (fields[k]) fields[k].value = v; }
-    settings.populate = populate;
-    populate(loadConfig());
     const message = node('p'); message.setAttribute('role', 'status');
-    // Existing configurations are offered explicitly; never silently choose among providers.
-    // A migrated legacy record (it can hold an API key) is removed once the
-    // settings are saved, so the storage the learner chose is the only copy.
-    let migrated = null;
-    for (const [key, label] of [['math-exercise-llm-config', 'math-exercise'], ['qpyodide-feedback-config', 'Pyodide'], [OLD_CONFIG_KEY, L.legacyEarlier || 'ai-feedback (earlier version)']]) {
-      let saved;
-      for (const kind of ['session', 'local']) { try { saved ||= JSON.parse(store(kind)?.getItem(key) || 'null'); } catch {} }
-      if (saved) { const migrate = button(L.legacy + ' ' + label); migrate.onclick = () => { populate({ ...saved, mode: saved.mode || 'api' }); migrated = key; }; form.append(migrate); }
+    const forget = button(L.forgetKey);
+    const password = fields.apiKey;
+    // A fixed mask permits the familiar clear-and-save flow. Never prefill a
+    // password with the stored key or keep an imported credential in a closure.
+    const mask = '••••••••';
+    let opened, bound, migration = null, edit = 0;
+    const imports = new Map();
+    function invalidateList() {
+      edit++;
+      for (const c of modelCombos) c.setItems([]);
+    }
+    function discard() {
+      password.value = ''; migration = null; invalidateList();
+    }
+    function populate(cfg) {
+      discard();
+      opened = fingerprint(cfg);
+      for (const [key, value] of Object.entries(preferences(cfg))) fields[key].value = value || '';
+      password.value = cfg.hasApiKey ? mask : '';
+      forget.hidden = !cfg.hasApiKey;
+      bound = endpoint(url.value);
+      message.textContent = '';
+    }
+    settings.populate = populate;
+    password.addEventListener('focus', () => { if (password.value === mask) password.select(); });
+    password.addEventListener('input', () => {
+      password.value = password.value.replace(/•/g, '');
+      bound = endpoint(url.value);
+      invalidateList();
+    });
+    url.addEventListener('input', () => {
+      if (endpoint(url.value) !== bound) { password.value = ''; bound = endpoint(url.value); }
+      invalidateList();
+    });
+    root.addEventListener('pagehide', discard);
+    function refreshIfStale() {
+      if (opened !== fingerprint(loadConfig()) || (migration && !legacy(migration))) {
+        discard(); message.textContent = L.settingsChanged;
+      }
+    }
+    root.addEventListener('pageshow', refreshIfStale);
+    root.addEventListener('storage', refreshIfStale);
+    document.addEventListener('ai-feedback:settings-change', refreshIfStale);
+
+    // A legacy entry belongs to the learner until a verified save. Look it
+    // up again on each action so a stale import button cannot restore it.
+    function legacy(name) { return record('session', name) || record('local', name); }
+    for (const [name, label] of [['math-exercise-llm-config', 'math-exercise'], ['qpyodide-feedback-config', 'Pyodide'], [OLD_CONFIG_KEY, L.legacyEarlier]]) {
+      if (!legacy(name)) continue;
+      const migrate = button(L.legacy + ' ' + label);
+      imports.set(name, migrate);
+      migrate.onclick = () => {
+        const saved = legacy(name);
+        if (!saved) { migrate.remove(); discard(); message.textContent = L.settingsChanged; return; }
+        populate(loadConfig());
+        migration = name;
+        url.value = saved.baseUrl || '';
+        bound = endpoint(url.value);
+        fields.mode.value = saved.mode || 'api';
+        fields.model.value = saved.model || '';
+        fields.generatorModel.value = saved.generatorModel || '';
+        if (saved.storage) fields.storage.value = saved.storage;
+        password.value = saved.apiKey && bound ? mask : '';
+      };
+      form.append(migrate);
+    }
+    function draftKey() {
+      const saved = ensureCurrent(opened);
+      const source = migration ? legacy(migration) : saved;
+      if (!source) throw changed();
+      if (bound !== endpoint(url.value)) return '';
+      if (password.value !== mask) return password.value.trim();
+      if (endpoint(source.baseUrl) !== bound || !source.apiKey) throw changed();
+      return source.apiKey;
     }
     const models = button(L.models);
-    // A changed provider makes the fetched list stale.
-    url.addEventListener('input', () => { for (const c of modelCombos) c.setItems([]); });
     models.onclick = async () => {
       models.disabled = true; message.textContent = '';
+      const base = endpoint(url.value), request = edit;
       try {
-        const url = new URL(fields.baseUrl.value);
-        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('Use a valid API base URL.');
+        if (!base) throw new F.FeedbackError('CONFIGURATION', L.invalidURL);
+        const send = providerFetch(base, true, () => {
+          if (edit !== request || endpoint(url.value) !== base) throw changed();
+          return draftKey();
+        });
         let available = [];
-        if (F.isClaude(url.href)) {
-          if (!fields.apiKey.value) throw new Error('Enter your API key first.');
+        if (F.isClaude(base)) {
+          if (!draftKey()) throw new F.FeedbackError('CONFIGURATION', L.needKey);
           const Anthropic = await loadAnthropic();
-          const claude = new Anthropic({ ...F.claudeOptions(fields.apiKey.value, url.origin), timeout: 15000 });
+          const claude = new Anthropic({ ...F.claudeOptions(null, new URL(base).origin, send), timeout: 15000 });
           for await (const m of claude.models.list()) available.push({ id: m.id, name: m.display_name });
         } else {
-          const response = await fetch(url.href.replace(/\/+$/, '') + '/models', { headers: fields.apiKey.value ? { Authorization: 'Bearer ' + fields.apiKey.value } : {}, signal: AbortSignal.timeout(15000) });
-          if (!response.ok) throw new Error('API ' + response.status);
+          const response = await send(base + '/models', { signal: AbortSignal.timeout(15000) });
+          if (!response.ok) throw new F.FeedbackError('HTTP', 'API ' + response.status);
           const data = await response.json();
           available = (data.data || []).filter(m => typeof m.id === 'string' && !F.modelPolicy(m.id).incompatible);
         }
+        if (request !== edit) return;
+        ensureCurrent(opened);
         // OpenRouter and others report prices; free models then come first.
         const free = m => m.pricing && Number(m.pricing.prompt) === 0 && Number(m.pricing.completion) === 0;
         const item = m => ({ value: m.id, title: m.id, detail: m.name && m.name !== m.id ? m.name : '' });
@@ -262,28 +432,67 @@
           : available.map(item);
         for (const c of modelCombos) c.setItems(list);
         message.textContent = L.modelsLoaded.replace('{n}', available.length);
-      } catch (e) { for (const c of modelCombos) c.setItems([]); message.textContent = e.message; } finally { models.disabled = false; }
+      } catch (e) {
+        if (request === edit) message.textContent = e instanceof F.FeedbackError ? e.message : L.modelsFailed;
+      } finally { models.disabled = false; }
+    };
+    function persist(cfg, imported) {
+      const status = saveConfig(cfg);
+      populate(loadConfig());
+      if (status !== 'saved') { message.textContent = L[status]; return; }
+      if (imported) {
+        try {
+          for (const kind of ['session', 'local']) {
+            const target = store(kind);
+            if (target?.getItem(imported) != null) target.removeItem(imported);
+          }
+          if (legacy(imported)) throw new Error();
+          imports.get(imported)?.remove();
+        } catch { message.textContent = L.storageFailed; return; }
+      }
+      message.textContent = L.saved; closeSettings();
+    }
+    forget.onclick = () => {
+      try {
+        persist({ ...publicConfig(ensureCurrent(opened)), apiKey: '' });
+      } catch { message.textContent = L.settingsChanged; }
     };
     const save = button(L.save);
     save.onclick = () => {
-      const cfg = {}; for (const key of ['mode', 'baseUrl', 'apiKey', 'model', 'generatorModel', 'storage']) cfg[key] = fields[key].value.trim();
-      saveConfig(cfg);
-      if (migrated) { for (const kind of ['session', 'local']) { try { store(kind)?.removeItem(migrated); } catch {} } migrated = null; }
-      message.textContent = L.saved; closeSettings();
+      try {
+        const cfg = {};
+        for (const key of ['mode', 'baseUrl', 'model', 'generatorModel', 'storage']) cfg[key] = fields[key].value.trim();
+        persist({ ...cfg, apiKey: draftKey() }, migration);
+      } catch { discard(); message.textContent = L.settingsChanged; }
     };
-    form.append(models, save, message, node('p', L.privacy, 'ai-feedback-notice'));
+    populate(loadConfig());
+    form.append(forget, models, save, message, node('p', L.privacy, 'ai-feedback-notice'));
     settings.append(form);
     if (root.CTMSettings) root.CTMSettings.register('ai', L.settings, settings);
     else document.body.append(settings);
+    // The browser queues the close event. Clear edits immediately on X or
+    // Escape as well, and ignore a queued close if the dialog reopened.
+    const dialog = settings.closest('dialog');
+    dialog?.querySelector('.ctm-settings-close')?.addEventListener('click', discard);
+    dialog?.addEventListener('cancel', discard);
+    dialog?.addEventListener('close', () => { if (!dialog.open) discard(); });
     return settings;
   }
   document.addEventListener('ctm:settings-open', () => { buildSettings().populate?.(loadConfig()); });
-  function getClient() { return F.createClient(loadConfig(), { storage: store(loadConfig().storage), cacheKey: capabilityKey() }); }
+  function clientFor(cfg, model = cfg.model) {
+    const expected = fingerprint(cfg);
+    const send = providerFetch(endpoint(cfg.baseUrl), false, () => {
+      if (cfg.mode !== 'api') throw changed();
+      return ensureCurrent(expected).apiKey;
+    });
+    return F.createClient({ ...cfg, model }, { storage: store(cfg.storage), cacheKey: capabilityKey(), fetch: send });
+  }
+  function getClient() { return clientFor(loadConfig()); }
   function getGenerationClient() {
     const cfg = loadConfig();
     if (cfg.mode !== 'api') throw new F.FeedbackError('CONFIGURATION', 'Choose Direct API in Feedback settings.');
     if (!cfg.generatorModel && !F.modelPolicy(cfg.model).slow) throw new F.FeedbackError('CONFIGURATION', 'Choose a reasoning model for generating problems in Feedback settings.');
-    return F.createClient({...cfg, model: cfg.generatorModel || cfg.model}, {storage: store(cfg.storage), cacheKey: capabilityKey()});
+    return clientFor(cfg, cfg.generatorModel || cfg.model);
   }
   function signature(request) { return JSON.stringify(request); }
   function attach(options) {
@@ -302,10 +511,9 @@
       const {harder, easier, same, ...teaching} = F.resolvePolicy(options.integration, options.uiLanguage, options.policyDefaults, undefined, options.policySelection);
       return JSON.stringify(teaching);
     }
-    function providerFingerprint(config) { return JSON.stringify([config.baseUrl, config.model, config.apiKey]); }
     function feedbackSettingsChanged(feedback, config) {
       return !feedback || currentPolicyFingerprint() !== feedback.policyFingerprint ||
-        (!options.client && (config.mode !== 'api' || providerFingerprint(config) !== feedback.providerFingerprint));
+        (!options.client && (config.mode !== 'api' || fingerprint(config) !== feedback.providerFingerprint));
     }
     function syncPolicy() {
       if (!options.integration) return;
@@ -385,7 +593,7 @@
           if (controller.signal.aborted || disposed || revision !== currentRevision) throw new F.FeedbackError('ABORTED', L.cancelled);
           const config = loadConfig();
           if (feedbackSettingsChanged(originalFeedback, config)) { requestFreshFeedback(); return; }
-          const client = options.client || F.createClient(config, {storage: store(config.storage), cacheKey: capabilityKey()});
+          const client = options.client || clientFor(config);
           const reply = await client.request(request, {...options.requestOptions, signal: controller.signal});
           if (controller.signal.aborted || disposed || revision !== currentRevision) throw new F.FeedbackError('ABORTED', L.cancelled);
           const after = await collect(originalFeedback.level);
@@ -430,12 +638,11 @@
       const cancel = button(L.cancel); cancel.onclick = () => controller?.abort(); output.append(cancel);
       try {
         syncPolicy();
-        const hintLevel = count + 1;
+        const hintLevel = count + 1, cfg = loadConfig();
         const request = await collect(hintLevel);
         if (controller.signal.aborted || disposed) throw new F.FeedbackError('ABORTED', L.cancelled);
         const snapshot = signature(request);
-        const cfg = loadConfig();
-        const client = options.client || (cfg.mode === 'api' ? getClient() : null);
+        const client = options.client || (cfg.mode === 'api' ? clientFor(cfg) : null);
         let reply;
         if (client) reply = await client.request(request, { ...options.requestOptions, signal: controller.signal });
         else reply = { text: F.buildPrompt(request), format: 'prompt' };
@@ -474,7 +681,7 @@
         }
         if (client && options.corrections && request.attachments?.some(a => a.role === 'response')) {
           lastFeedback = {signature: snapshot, level: hintLevel, previousLevel: request.feedback?.level || 1,
-            text: reply.text, policyFingerprint, providerFingerprint: providerFingerprint(cfg)};
+            text: reply.text, policyFingerprint, providerFingerprint: fingerprint(cfg)};
           showCorrection();
           options.onCorrectionAvailable?.();
         }
@@ -508,6 +715,7 @@
     const unlockOriginalResponse = () => { input.readOnly = false; input.hidden = label.hidden = false; };
     const resetSubmission = () => {
       if (data.corrections) handle?.reset();
+      else handle?.cancel({clearOutput: true});
     };
     const lockOriginalResponse = () => {
       if (data.corrections) { input.readOnly = true; input.hidden = label.hidden = !input.value.trim(); }
@@ -538,9 +746,9 @@
     handle = attach({ integration: 'plain-text', corrections: data.corrections, onCorrectionAvailable: lockOriginalResponse, onReset: unlockOriginalResponse, contextRefs: () => data.contextMode === 'none' ? '' : data.contextRefs, policySelection: data.policySelection, id: data.id, button: trigger, output, uiLanguage: data.uiLanguage, getRequest: async () => {
       if (loadingImages) await loadingImages;
       let materials = (data.materials || []).slice();
-      materials.push(...F.contextMaterials({mode:data.contextMode, refs:data.contextRefs, text:data.context}));
+      materials.push(...F.contextMaterials({mode:data.contextMode, refs:data.contextRefs, text:data.context}, el));
       if (data.sourceRef) {
-        const sources = F.collectExplicitContexts(data.sourceRef);
+        const sources = F.collectExplicitContexts(data.sourceRef, el);
         if (!sources.length) throw new Error('The referenced source text is missing or unavailable.');
         materials.push(...sources.map(c => ({ id: c.id, role: 'source', text: c.content, language: data.sourceLanguage || '' })));
       }

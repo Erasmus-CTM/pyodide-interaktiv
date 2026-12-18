@@ -6,6 +6,13 @@
 // and QP_L.engineFailed(message), QP_L.setupFailed(message).
 globalThis.QP_L = {...CTMLocales.table("pyodide-interaktiv", globalThis.qpyodideLang)};
 
+globalThis.QP_L.editorUnavailable = globalThis.QP_L.editorUnavailable || ({
+  de: "Der Code-Editor konnte nicht geladen werden. Lade die Seite neu, um es erneut zu versuchen.",
+  nb: "Kodeeditoren kunne ikke lastes inn. Last inn siden på nytt for å prøve igjen.",
+  sv: "Kodredigeraren kunde inte laddas. Ladda om sidan för att försöka igen.",
+  da: "Kodeeditoren kunne ikke indlæses. Genindlæs siden for at prøve igen.",
+})[globalThis.qpyodideLang] || "The code editor could not be loaded. Reload the page to try again.";
+
 // lateLoaded: the note under a cell's traceback when the worker loaded a package
 // the cell imports in a way the page's code did not show (preload-packages
 // "auto"); {names} is the module. The catalogue's own text wins once it has one.

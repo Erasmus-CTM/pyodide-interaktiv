@@ -205,7 +205,7 @@ globalThis.qpyodideSetInteractiveButtonState = function(buttonText, enableCodeBu
   document.querySelectorAll(".qpyodide-button-run").forEach((btn) => {
     btn.innerHTML = buttonText;
     // input() cells stay locked as long as input() is unavailable
-    btn.disabled = !enableCodeButton ||
+    btn.disabled = !enableCodeButton || btn.dataset.editorBlocked === "1" ||
       (btn.dataset.needsInput === "1" && !globalThis.qpyodideInputAvailable());
   });
   // Feedback and its cancellation lifecycle are independent of Python startup.
@@ -227,6 +227,9 @@ globalThis.qpyodideUpdateStatusHeaderSpinner = function(message) {
 
 // Update the document status header with plain text (final states)
 globalThis.qpyodideUpdateStatusHeader = function(message) {
+  if (message === QP_L.engineReady && document.querySelector(".qpyodide-editor-error")) {
+    message = QP_L.editorUnavailable;
+  }
   qpyodideStartupMessage.innerHTML = `<span>${message}</span>`;
 }
 

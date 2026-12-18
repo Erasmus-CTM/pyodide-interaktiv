@@ -52,6 +52,17 @@ test('Feedback before Run never executes, shares settings and retains three no-s
   u.toolbarDiv.querySelector('.ai-feedback-gear').click(); F.openSettings();
   assert.equal(w.document.querySelectorAll('dialog.ai-feedback-settings').length,1); w.close();
 });
+test('feedback includes a named note from the editor’s own reading step', async () => {
+  const {w,unit}=page();
+  const u=unit('print(80)', {feedbackContext:{mode:'explicit', refs:'tax'}});
+  const step=w.document.createElement('details');
+  step.open=true;
+  step.innerHTML='<p class="ai-context" id="tax">The tax rate is 25 percent.</p>';
+  w.document.body.append(step);
+  step.append(u.hostDiv);
+  assert.match(await prompt(u), /The tax rate is 25 percent\./);
+  w.close();
+});
 test('matching run evidence includes stdout but never raw stderr, HTML or plot data',async()=>{
   const {w,unit,setExecute}=page();const u=unit();
   setExecute(async()=>({entries:[{type:'stdout',message:'visible'},{type:'stderr',message:'SECRET_TRACEBACK'}],images:[],html:'<b>HTML_SECRET</b>'}));

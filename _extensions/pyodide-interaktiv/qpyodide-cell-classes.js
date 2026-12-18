@@ -101,7 +101,7 @@ function qpyodideCodeHasInput(code) {
 function qpyodideSetRunButtonsEnabled(enabled) {
   document.querySelectorAll(".qpyodide-button-run").forEach((btn) => {
     // input() cells stay locked as long as input() is unavailable
-    btn.disabled = !enabled || !globalThis.qpyodideCellsReady || btn.dataset.queued === "1" ||
+    btn.disabled = !enabled || !globalThis.qpyodideCellsReady || btn.dataset.editorBlocked === "1" || btn.dataset.queued === "1" ||
       (btn.dataset.needsInput === "1" && !globalThis.qpyodideInputAvailable());
   });
 }
@@ -134,15 +134,39 @@ globalThis.qpyodideStartupPhaseDone = false;
  */
 async function qpyodideExecutePython(code, wantPickle, handlers, options = {}) {
   const pyodide = await qpyodideReady;
+  const stopCount = () => MathExerciseRuntime.stopCount({runtime: pyodide});
+  const stops = stopCount();
+  const checkPending = () => {
+    if (stops !== stopCount() || handlers?.discarded?.()) {
+      throw Object.assign(new Error("Python operation was cancelled."), {cancelled: true});
+    }
+  };
   // This extension's cells run once the extra packages are there (D2), or
   // without them when they failed; they wait here, before the worker's
   // queue, so the queue never waits for them. A restart ends the wait: its
   // error is the run's outcome, as for a call the restart rejects.
+  // During a package Retry, an isolated Stop can succeed without a
+  // restart or even an active Python transaction. Release the waiting
+  // Run then, leaving the package download available to the next Run.
+  let onStop;
   try {
-    await pyodide.whenSetup;
+    if (pyodide.interruptBuffer) {
+      const stopped = new Promise(resolve => {
+        onStop = ({detail}) => {
+          if (detail?.proxy === pyodide && detail.state === "stopped") resolve();
+        };
+        window.addEventListener("ctm-python-stop-state", onStop);
+      });
+      await Promise.race([pyodide.whenSetup, stopped]);
+    } else {
+      await pyodide.whenSetup;
+    }
   } catch (err) {
     if (err && err.restarted) throw err;
+  } finally {
+    if (onStop) window.removeEventListener("ctm-python-stop-state", onStop);
   }
+  checkPending();
   // preload-packages "auto": a cell that fails because a package was missing gets it loaded (the worker's
   // safety net). A cell the learner can run says so and is not run again by itself. A cell without a Run
   // button (options.rerun: startup and output cells) has no one to run it again: it is run again, once.
@@ -151,10 +175,12 @@ async function qpyodideExecutePython(code, wantPickle, handlers, options = {}) {
   const result = await MathExerciseRuntime.transaction(pyodide,
     async () => {
       await pyodide.prepareCell(code);
+      checkPending();
       handlers?.onRunning?.();
       const wantImages = globalThis.qpyodideExamOutput ? false : wantPickle;
       const first = await pyodide.runCell(code, wantImages, globalThis.qpyodideExamOutput === true, lateNote);
       if (!(auto && options.rerun && first.loaded)) return first;
+      checkPending();
       return pyodide.runCell(code, wantImages, globalThis.qpyodideExamOutput === true, null);
     }, handlers);
   result.text = result.entries.map((entry) => entry.message).join("\n");
@@ -508,6 +534,7 @@ class EditorUnit {
     this.lastPlotImages = [];
     this.feedbackRevision = 0;
     this.outputRevision = 0;
+    this.editorRevision = 0;
     this.feedbackEvidence = null;
     this.feedbackHandle = null;
 
@@ -519,7 +546,29 @@ class EditorUnit {
     this.suppressStorageChanges = false;
 
     this.buildDom();
-    this.initMonaco();
+    const editorReady = this.initMonaco();
+    if (editorReady) {
+      // Python can be ready before Monaco. Never let manual Run substitute
+      // the starter for an editor that has not loaded the learner's code.
+      this.runButton.dataset.editorBlocked = "1";
+      this.runButton.disabled = true;
+      editorReady.then(() => {
+        delete this.runButton.dataset.editorBlocked;
+        this.updateInputGate();
+      }, () => {
+        const error = document.createElement("p");
+        error.className = "qpyodide-editor-error";
+        error.setAttribute("role", "alert");
+        error.textContent = QP_L.editorUnavailable;
+        this.editorDiv.replaceWith(error);
+        // Remove the Editable and Savable claims and controls that act
+        // on the absent editor. Keep Stop for a running authored cell.
+        this.toolbarDiv.replaceChildren(this.runButton);
+        if (qpyodideStartupMessage.textContent.trim() === QP_L.engineReady) {
+          qpyodideUpdateStatusHeader(QP_L.editorUnavailable);
+        }
+      });
+    }
     this.wireButtons();
   }
 
@@ -774,6 +823,7 @@ class EditorUnit {
    *  otherwise the (now storage-less) edited text would just get saved
    *  right back on the next keystroke, silently undoing the deletion. */
   resetEditorToOriginal() {
+    this.editorRevision++;
     if (this.editor) {
       this.suppressStorageChanges = true;
       try { this.editor.setValue(this.editor.__qpyodideinitialCode); }
@@ -906,7 +956,11 @@ class EditorUnit {
   
         thiz.editor.onDidFocusEditorText(addPyodideKeyboardShortCutCommands);
         // Code changes can add/remove input() -> re-evaluate the gate
-        thiz.editor.onDidChangeModelContent(() => { thiz.invalidateFeedback({preserveRunOutput: true}); thiz.updateInputGate(); });
+        thiz.editor.onDidChangeModelContent(() => {
+          thiz.editorRevision++;
+          thiz.invalidateFeedback({preserveRunOutput: true});
+          thiz.updateInputGate();
+        });
         // Autosave to localStorage (debounced), only for opted-in cells
         thiz.editor.onDidChangeModelContent(() => thiz.scheduleSave());
         // "Restored" must stop describing the content the instant it's edited
@@ -919,6 +973,7 @@ class EditorUnit {
       }, reject);
     });
     if (globalThis.qpyodideBuildingInitialUI) globalThis.MathExerciseRuntime.trackInitialUI(initialUI);
+    return initialUI;
   }
 
   /** Wires up button clicks (Run/Reset/Copy/Feedback). */
@@ -1034,7 +1089,7 @@ class EditorUnit {
     // Only touch the Run button when the cells may run and nothing is
     // currently running – otherwise we'd overwrite the loading or stop state.
     if (globalThis.qpyodideCellsReady && !qpyodideExecutionBusy) {
-      this.runButton.disabled = blocked;
+      this.runButton.disabled = blocked || this.runButton.dataset.editorBlocked === "1" || this.runButton.dataset.queued === "1";
       this.runButton.title = blocked
         ? QP_L.runTitleBlocked
         : QP_L.runTitle;
@@ -1072,6 +1127,7 @@ class EditorUnit {
     // and the startup phase starts then). Runs clicked meanwhile run after
     // it, one by one, in click order; each button says it is waiting.
     const epoch = qpyodideRuntimeEpoch;
+    const editorRevision = this.editorRevision;
     const starting = queued ? null : globalThis.qpyodideCellContainer?.starting(epoch);
     if (starting) {
       if (this.runButton.dataset.queued === "1") return "";
@@ -1087,8 +1143,9 @@ class EditorUnit {
         await previous;
         this.runButton.innerHTML = label;
         delete this.runButton.dataset.queued;
-        // A restart meanwhile: the new start runs its startup cells first.
-        if (epoch !== qpyodideRuntimeEpoch) {
+        // Never start discarded code. A startup autorun can change the
+        // output without changing the editor, so track the editor itself.
+        if (epoch !== qpyodideRuntimeEpoch || editorRevision !== this.editorRevision) {
           qpyodideSetRunButtonsEnabled(!qpyodideExecutionBusy);
           return "";
         }
@@ -1204,7 +1261,8 @@ class EditorUnit {
     let text = "";
     try {
       const result = await qpyodideExecutePython(
-        code, globalThis.qpyodideCanvasWanted?.(this.options), {onStream, onInputRequired, onRunning}
+        code, globalThis.qpyodideCanvasWanted?.(this.options),
+        {onStream, onInputRequired, onRunning, discarded: () => outputRevision !== this.outputRevision}
       );
       text = result.text;
       if (outputRevision !== this.outputRevision) return text;

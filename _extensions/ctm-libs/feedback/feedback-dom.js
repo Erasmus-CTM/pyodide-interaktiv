@@ -216,8 +216,32 @@
     }
   }
 
-  function contextText(root, fieldLabels) {
+  function contextText(root, fieldLabels, sharedNote, activity) {
     if (!root) return '';
+    function excluded(el, ancestor = false) {
+      if (el.matches(
+        'script, style, noscript, template, button, select, ' +
+        '.hidden, .ai-feedback, .feedback-criteria, .feedback-starter, .example-author-notes, .ai-feedback-ignore, [class*="cell-output"], .ai-feedback-activity, .ai-feedback-output, .ai-feedback-settings, .math-exercise-cell, .math-exercise-controls, .math-feedback-area, ' +
+        '.py-exercise-cell, .qpyodide-interactive-area, .qpyodide-non-interactive-area, .ctm-stack, ' +
+        '.math-legend-panel, .math-dynamic-matrix-controls, [hidden], [aria-hidden="true"]'
+      )) return true;
+      if (sharedNote) {
+        if (el.matches('pre')) return true;
+        // Opening a reveal never makes its notes available to outside activities.
+        const reveal = el.matches('details, .ctm-reveal, .callout-collapse') ||
+          (el.matches('.callout') && el.querySelector(':scope > .callout-collapse'));
+        if (reveal && !(ancestor && activity && el.contains(activity))) return true;
+      }
+      const style = window.getComputedStyle(el);
+      // Explicit references work across Quarto tabs, even when the tab is inactive.
+      return style.visibility === 'hidden' || (style.display === 'none' && !(ancestor && el.matches('.tab-pane')));
+    }
+    // A lookup by id starts below any enclosing ignore or hidden block.
+    if (sharedNote) {
+      for (let parent = root.parentElement; parent; parent = parent.parentElement) {
+        if (excluded(parent, true)) return '';
+      }
+    }
     var parts = [];
     var mathItems = new Map();
     var mathDocument = window.MathJax && window.MathJax.startup && window.MathJax.startup.document;
@@ -259,15 +283,7 @@
       if (node.nodeType !== Node.ELEMENT_NODE) return;
 
       var el = node;
-      if (el.matches(
-        'script, style, noscript, template, button, select, ' +
-        '.hidden, .ai-feedback, .feedback-criteria, .feedback-starter, .example-author-notes, .ai-feedback-ignore, [class*="cell-output"], .ai-feedback-activity, .ai-feedback-output, .ai-feedback-settings, .math-exercise-cell, .math-exercise-controls, .math-feedback-area, ' +
-        '.py-exercise-cell, .qpyodide-interactive-area, .qpyodide-non-interactive-area, .ctm-stack, ' +
-        '.math-legend-panel, .math-dynamic-matrix-controls, [hidden], [aria-hidden="true"]'
-      )) return;
-
-      var style = window.getComputedStyle(el);
-      if (style.display === 'none' || style.visibility === 'hidden') return;
+      if (excluded(el)) return;
 
       if (el.matches('input, textarea')) {
         if (fieldLabels && Object.prototype.hasOwnProperty.call(fieldLabels, el.id)) {
@@ -356,7 +372,7 @@
   // Resolves #| context: id1, id2, ... against the live DOM. Duplicate,
   // missing, wrongly-classed, empty, or over-budget ids are skipped (with a
   // console warning) rather than failing the whole request.
-  function collectExplicitContexts(refsRaw) {
+  function collectExplicitContexts(refsRaw, activity) {
     var seen = Object.create(null);
     var contexts = [];
     var usedChars = 0;
@@ -376,7 +392,7 @@
         return;
       }
 
-      var content = contextText(el);
+      var content = contextText(el, null, true, activity);
       if (!content) {
         console.warn('ai-feedback: context "' + id + '" is empty.');
         return;
@@ -438,10 +454,10 @@
 
   // auto: the section's prose; explicit: the listed blocks, then the section's
   // own prose (without context blocks; A5); none: nothing.
-  function contextMaterials({mode = 'auto', refs = '', text = ''} = {}) {
+  function contextMaterials({mode = 'auto', refs = '', text = ''} = {}, activity) {
     if (mode === 'none') return [];
     const section = text ? [{id:'section-context', role:'context', text}] : [];
-    if (mode === 'explicit') return [...collectExplicitContexts(refs).map(c => ({id:c.id, role:'context', text:c.content})), ...section];
+    if (mode === 'explicit') return [...collectExplicitContexts(refs, activity).map(c => ({id:c.id, role:'context', text:c.content})), ...section];
     return section;
   }
   Object.assign(root.AIFeedback, { renderMarkdown: simpleMarkdown, typesetFeedback, contextMaterials, collectVisualContexts, contextText, sourceText, questionText, collectExplicitContexts });

@@ -27,7 +27,7 @@ const CELLS = [
 
 // A page as qpyodide.lua writes it: the settings, ctm-libs' catalogue and
 // worker, then this extension's modules in their order.
-function page({cells = CELLS, isolated = false, preloadPackages = true, pageList = null, pageGroups = null, packages = [''], coiOutcome = 'unavailable', initialUI = Promise.resolve(), stopAfter = 20, keys = null} = {}) {
+function page({cells = CELLS, isolated = false, preloadPackages = true, pageList = null, pageGroups = null, packages = [''], coiOutcome = 'unavailable', initialUI = Promise.resolve(), stopAfter = 20, keys = null, loader} = {}) {
   const dom = new JSDOM('<header id="title-block-header"></header><main>'
     + cells.map(cell => `<div id="qpyodide-insertion-location-${cell.id}"></div>`).join('') + '</main>',
   {url: 'https://course.invalid/page.html', runScripts: 'outside-only'});
@@ -46,7 +46,7 @@ function page({cells = CELLS, isolated = false, preloadPackages = true, pageList
     constructor(url, options) { this.options = options; this.posted = []; this.terminated = false; workers.push(this); }
     postMessage(message) {
       this.posted.push(message);
-      if (['beginOperation','endOperation','prepareCell'].includes(message.type)) queueMicrotask(() => this.reply({type:'result',id:message.id,value:true}));
+      if (['beginOperation','endOperation','prepareCell','setInterrupt','setInputBuffers'].includes(message.type)) queueMicrotask(() => this.reply({type:'result',id:message.id,value:true}));
     }
     terminate() { this.terminated = true; }
     reply(data) { this.onmessage({data}); }
@@ -78,8 +78,8 @@ function page({cells = CELLS, isolated = false, preloadPackages = true, pageList
   for (const file of ['qpyodide-locale.js', 'qpyodide-document-status.js', 'qpyodide-worker-plugin.js', 'qpyodide-document-engine-initialization.js']) w.eval(fs.readFileSync(path.join(ext, file), 'utf8'));
   w.eval(fs.readFileSync(path.join(ext, 'qpyodide-cell-classes.js'), 'utf8') + '\nglobalThis.EditorUnitForTests = EditorUnit;');
   // Everything but Monaco's editor is the real code.
-  if (keys) {
-    w.require = (_, ready) => ready ? ready() : {};
+  if (keys || loader !== undefined) {
+    w.require = loader === undefined ? (_, ready) => ready ? ready() : {} : loader;
     w.MathExerciseRuntime.trackInitialUI = promise => promise;
     w.CTMLayout = {fitEditor() {}};
     w.monaco = {KeyMod: {Shift: 1, CtrlCmd: 2}, KeyCode: {Enter: 4}, editor: {
@@ -156,12 +156,15 @@ test('a failed stage 2: the status line names the effect and offers Retry; the c
   assert.equal(p.runCells(worker).length, 3, 'the startup cells ran');
   const retry = p.w.document.querySelector('.qpyodide-button-retry');
   assert.ok(retry, 'a Retry button');
+  retry.focus();
   retry.click();
+  assert.equal(p.w.document.activeElement, p.w.qpyodideStartupMessage);
   assert.equal(worker.posted.at(-1).type, 'setupRetry');
   assert.equal(p.status(), p.w.QP_L.workerInitPackages);
   worker.reply({type: 'setup', ok: false, message: 'again'});
   await tick();
   assert.equal(p.status(), p.w.QP_L.setupFailed('again') + ' ' + p.w.QP_L.setupRetry, 'a second failure offers Retry again');
+  assert.equal(p.w.document.activeElement, p.w.qpyodideStartupMessage);
   p.w.document.querySelector('.qpyodide-button-retry').click();
   worker.reply({type: 'setup', ok: true});
   await tick();
@@ -196,6 +199,65 @@ test('B1: Stop on a run that waits for stage 2 ends it; the next start\'s Run wo
   await tick(); await tick();
   assert.deepEqual(p.runCells(p.workers[1]), ['print(1)'], 'a click reaches the new worker');
   p.w.close();
+});
+
+test('isolated Stop ends a run waiting on Retry without cancelling the package load', async t => {
+  const p = page({cells: [CELLS[0]], isolated: true});
+  t.after(() => p.w.close());
+  const [worker] = p.workers;
+  await p.stage1(0);
+  assert.ok(p.w.mainPyodide.interruptBuffer);
+  worker.reply({type: 'setup', ok: false, message: 'offline'});
+  await tick();
+  p.w.document.querySelector('.qpyodide-button-retry').click();
+  const [run] = p.runButtons();
+  run.click();
+  await tick();
+  assert.equal(run.textContent.trim(), 'Stop');
+  run.click();
+  await tick();
+  assert.match(run.textContent, /Run code/);
+  assert.match(p.units()[0].primaryUnit.outputCodeDiv.textContent, /Stopped/);
+  worker.reply({type: 'setup', ok: true});
+  await tick();
+  assert.deepEqual(p.runCells(worker), []);
+  assert.equal(p.workers.length, 1);
+  run.click();
+  await drain(worker);
+  assert.deepEqual(p.runCells(worker), [CELLS[0].code]);
+});
+
+test('Stop during preparation never sends the stopped code to Python', async t => {
+  const p = page({cells: [CELLS[0]], isolated: true});
+  t.after(() => p.w.close());
+  const [worker] = p.workers;
+  await p.stage1(0);
+  worker.reply({type: 'setup', ok: true});
+  await tick();
+  let prepared;
+  p.w.mainPyodide.prepareCell = () => new Promise(resolve => { prepared = resolve; });
+  const [run] = p.runButtons();
+  run.click();
+  await tick();
+  run.click();
+  prepared();
+  await tick();
+  assert.deepEqual(p.runCells(worker), []);
+  assert.match(run.textContent, /Run code/);
+});
+
+test('stopping a setup cell while it loads a missing package prevents its automatic rerun', async t => {
+  const p = page({cells: [CELLS[2]], isolated: true, preloadPackages: 'auto'});
+  t.after(() => p.w.close());
+  const [worker] = p.workers;
+  await p.stage1(0);
+  worker.reply({type: 'setup', ok: true});
+  await tick();
+  const stopped = p.w.MathExerciseRuntime.stop('Stopped.');
+  worker.answer('runCell', {entries: [], images: [], loaded: 'matplotlib'});
+  await tick();
+  assert.deepEqual(p.runCells(worker), [CELLS[2].code]);
+  await stopped;
 });
 
 test('S3: after a restart Run stays disabled until the new start is ready, also when a running cell ends', async () => {
@@ -370,6 +432,33 @@ test('S9 (set review): Runs clicked on two cells during the setup cells both run
   p.w.close();
 });
 
+for (const action of ['reset', 'delete page']) test(action + ' discards a queued Run before it can change notebook state', async t => {
+  const p = page({cells: [CELLS[2], CELLS[0], {id: 5, code: 'print(SETUP_VALUE)', options: {context: 'interactive'}}]});
+  t.after(() => p.w.close());
+  const [worker] = p.workers;
+  await p.stage1(0);
+  worker.reply({type: 'setup', ok: true});
+  await tick();
+  const unit = p.units()[1].primaryUnit;
+  unit.editor.setValue('SETUP_VALUE = 99');
+  const [first, second] = p.runButtons();
+  first.click();
+  second.click();
+  assert.equal(first.dataset.queued, '1');
+  if (action === 'reset') {
+    p.w.confirm = () => true;
+    unit.resetButton.click();
+  } else {
+    // The page's storage adapter clears each affected unit through these methods.
+    unit.invalidateFeedback();
+    unit.resetEditorToOriginal();
+  }
+  await drain(worker);
+  assert.deepEqual(p.runCells(worker), [CELLS[2].code, 'print(SETUP_VALUE)']);
+  assert.equal(unit.outputCodeDiv.textContent, '');
+  assert.ok(p.runButtons().every(button => !button.disabled && /Run code/.test(button.textContent)));
+});
+
 test('no-preload IDE keeps explicit packages and normal setup/restart readiness', async () => {
   const p = page({cells: [CELLS[0]], preloadPackages: false, packages: ['networkx']});
   const [worker] = p.workers;
@@ -427,6 +516,47 @@ test('IDE stop-after starts after preparation and keeps the immediate Stop contr
   worker.answer('runCell',{entries:[],images:[]});await tick();await tick();
   assert.doesNotMatch(p.w.document.querySelector('.qpyodide-output-code-area').textContent,/Python is still running/);
   p.w.close();
+});
+
+test('a missing Monaco loader keeps the failed editor blocked even when Python restarts', async t => {
+  const p = page({cells: [CELLS[0]], loader: null});
+  t.after(() => p.w.close());
+  for (let i = 0; i < 2; i++) {
+    if (i) p.w.mainPyodide.restart();
+    await p.stage1(i);
+    p.workers[i].reply({type: 'setup', ok: true});
+    await tick();
+    const unit = p.units()[0].primaryUnit;
+    assert.match(p.status(), /editor could not be loaded/i);
+    assert.match(unit.hostDiv.querySelector('[role=alert]').textContent, /reload/i);
+    assert.doesNotMatch(unit.toolbarDiv.textContent, /Editable|Savable/);
+    assert.ok(unit.runButton.disabled);
+    unit.runButton.click();
+    await tick();
+    assert.deepEqual(p.runCells(p.workers[i]), []);
+  }
+});
+
+test('a late Monaco failure replaces Ready and stays blocked when another editor runs', async t => {
+  const callbacks = [];
+  const p = page({cells: [CELLS[0], {id: 5, code: 'print(5)', options: {context: 'interactive'}}],
+    loader: (_, ready, reject) => ready && callbacks.push({ready, reject})});
+  t.after(() => p.w.close());
+  callbacks[1].ready();
+  await p.stage1(0);
+  p.workers[0].reply({type: 'setup', ok: true});
+  await tick();
+  const [waiting, working] = p.runButtons();
+  assert.ok(waiting.disabled);
+  assert.ok(!working.disabled);
+  callbacks[0].reject(new Error('missing editor module'));
+  await tick();
+  assert.match(p.status(), /editor could not be loaded/i);
+  working.click();
+  await drain(p.workers[0]);
+  assert.deepEqual(p.runCells(p.workers[0]), ['print(5)']);
+  assert.ok(waiting.disabled);
+  assert.ok(!working.disabled);
 });
 
 test('keyboard shortcuts during a failed startup leave both notebook cells usable after Retry', async t => {

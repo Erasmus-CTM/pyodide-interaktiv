@@ -93,7 +93,7 @@ return function(ctm)
   function M.exercises() return exercises end
   local function messages()
     local out = {}
-    for _, key in ipairs({"settings", "answersStorage", "savingLocal", "savedLocal", "notSaving", "answered", "confirmClearPage", "savingNotice", "savingDisabled", "savingOffNotice", "clearFailed", "storageUnavailable", "recordTooLarge", "saveOff", "saveOn", "confirmSaveOff", "confirmClearCourse",
+    for _, key in ipairs({"settings", "answersStorage", "savingLocal", "savedLocal", "unsavedDraft", "notSaving", "answered", "confirmClearPage", "savingNotice", "savingDisabled", "savingOffNotice", "clearFailed", "storageUnavailable", "recordTooLarge", "saveOff", "saveOn", "confirmSaveOff", "confirmClearCourse",
       "lastResult", "sourceChanged", "showSaved", "outdated", "variantChanged", "variantWithdrawn", "statusCorrect", "statusPartial",
       "statusWrong", "statusInvalid", "confirmNewVariant", "progressTitle", "exercise", "correct", "partial", "wrong",
       "unattempted", "total", "exportTitle", "copyAll", "downloadMarkdown", "downloadHTML", "exportClose"}) do

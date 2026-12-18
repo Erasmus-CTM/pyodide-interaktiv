@@ -778,8 +778,11 @@ local function ensurePyodideSetup()
   local function attribute(value)
     return value:gsub("&", "&amp;"):gsub('"', "&quot;"):gsub("<", "&lt;"):gsub(">", "&gt;")
   end
+  -- With COEP credentialless, Chromium refetches cross-origin no-CORS
+  -- scripts and styles on each navigation. jsDelivr allows anonymous CORS.
+  local monacoCORS = ctm.assets.mode() == "cdn" and ' crossorigin="anonymous"' or ''
   quarto.doc.include_text("in-header",
-    '<link rel="stylesheet" href="' .. attribute(ctm.assets.url("monaco-editor", "min/vs/editor/editor.main.css")) .. '" />\n' ..
+    '<link rel="stylesheet" href="' .. attribute(ctm.assets.url("monaco-editor", "min/vs/editor/editor.main.css")) .. '"' .. monacoCORS .. ' />\n' ..
     '<script src="' .. attribute(ctm.assets.url("font-awesome", "js/all.min.js")) .. '" defer crossorigin="anonymous"></script>')
 
 
@@ -833,6 +836,7 @@ local function ensurePyodideSetup()
   -- Insert the Monaco Editor initialization
   local monaco = readTemplateFile("qpyodide-monaco-editor-init.html")
   monaco = substitute_in_file(monaco, {
+    MONACOCORS = monacoCORS,
     MONACOLOADER = attribute(ctm.assets.url("monaco-editor", "min/vs/loader.js"))
   })
   quarto.doc.include_text("before-body", monaco)

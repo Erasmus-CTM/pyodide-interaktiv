@@ -27,7 +27,7 @@
           const materials = F.contextMaterials(unit.options?.feedbackContext || {
             mode: unit.options?.['feedback-context'] === 'none' ? 'none' : unit.options?.['feedback-context'] ? 'explicit' : 'auto',
             refs: unit.options?.['feedback-context'] || ''
-          });
+          }, unit.feedbackButton);
           return {profile: 'python',
             task: unit.options?.task || 'Review the learner’s current Python program against its visible code and comments. No separate assignment was supplied; do not invent requirements.',
             materials, responses: [{id: 'code', format: 'code', language: 'python', value: code}],

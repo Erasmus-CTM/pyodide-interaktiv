@@ -2,6 +2,11 @@
 
 ## Unreleased (2.0.0 with step 8)
 
+- Reset, Delete and Stop cancel waiting runs. If the editor cannot load, the page explains the problem and disables Run. Retry keeps keyboard focus on the status message.
+- The browser can reuse the editor loader and stylesheet on subsequent pages.
+
+- Feedback can use a named note in the same hint or solution as the activity. Exercises outside that box skip the note.
+
 - Install the current notebook from `release/1.10`. The standalone installation now includes the same ctm-libs revision as CTM Assessment.
 
 - Notebook shortcuts now wait until Run is available. Pressing Shift+Enter

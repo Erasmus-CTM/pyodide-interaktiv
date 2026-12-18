@@ -164,7 +164,11 @@
     const layout = window.CTMLayout.task(position);
     window.addEventListener("resize", () => layout.schedule());
     // Mobile browser chrome and keyboards must not leave a floating control over inputs.
-    const keyboard = () => { toggle.classList.toggle("ctm-keyboard-open", Boolean(window.visualViewport && window.visualViewport.height < window.innerHeight * .75)); };
+    const keyboard = () => {
+      const viewport = window.visualViewport;
+      // Pinch zoom also shrinks the visual viewport, even with no keyboard.
+      toggle.classList.toggle("ctm-keyboard-open", Boolean(viewport && viewport.height * (viewport.scale || 1) < window.innerHeight * .75));
+    };
     window.visualViewport?.addEventListener("resize", keyboard);
     position(); keyboard();
     if (window.ResizeObserver && document.querySelector("main")) new ResizeObserver(() => layout.schedule()).observe(document.querySelector("main"));

@@ -73,7 +73,14 @@ CTMLocales.add("feedback",
     "showModels": "Show models",
     "modelsFree": "Free models",
     "modelsOther": "Other models",
-    "modelsLoaded": "{n} models loaded. Choose one with ▾ next to the model fields or start typing."
+    "modelsLoaded": "{n} models loaded. Choose one with ▾ next to the model fields or start typing.",
+    "forgetKey": "Forget saved key",
+    "settingsChanged": "Feedback settings changed. Reopen settings and try again.",
+    "storageFailed": "Could not update or remove saved settings. Check your browser storage before continuing.",
+    "pageOnly": "Your browser could not save the settings. They apply to this page only.",
+    "needKey": "Enter the API key for this provider.",
+    "invalidURL": "Use a valid API base URL.",
+    "modelsFailed": "Could not fetch models. Check the address and key."
   },
   "de": {
     "button": "Feedback",
@@ -137,7 +144,14 @@ CTMLocales.add("feedback",
     "showModels": "Modelle anzeigen",
     "modelsFree": "Kostenlose Modelle",
     "modelsOther": "Weitere Modelle",
-    "modelsLoaded": "{n} Modelle geladen. Über ▾ an den Modell-Feldern auswählen oder einfach lostippen."
+    "modelsLoaded": "{n} Modelle geladen. Über ▾ an den Modell-Feldern auswählen oder einfach lostippen.",
+    "forgetKey": "Gespeicherten Schlüssel löschen",
+    "settingsChanged": "Die KI-Einstellungen haben sich geändert. Öffne sie erneut und versuche es noch einmal.",
+    "storageFailed": "Die gespeicherten Einstellungen konnten nicht aktualisiert oder gelöscht werden. Prüfe den Browserspeicher, bevor du fortfährst.",
+    "pageOnly": "Der Browser konnte die Einstellungen nicht speichern. Sie gelten nur für diese Seite.",
+    "needKey": "Gib den API-Schlüssel für diesen Anbieter ein.",
+    "invalidURL": "Gib eine gültige API-Basis-URL ein.",
+    "modelsFailed": "Modelle konnten nicht abgerufen werden. Prüfe Adresse und Schlüssel."
   },
   "nb": {
     "button": "Tilbakemelding",
@@ -201,7 +215,14 @@ CTMLocales.add("feedback",
     "showModels": "Vis modeller",
     "modelsFree": "Gratis modeller",
     "modelsOther": "Andre modeller",
-    "modelsLoaded": "{n} modeller lastet inn. Velg med ▾ ved modellfeltene eller begynn å skrive."
+    "modelsLoaded": "{n} modeller lastet inn. Velg med ▾ ved modellfeltene eller begynn å skrive.",
+    "forgetKey": "Slett lagret nøkkel",
+    "settingsChanged": "KI-innstillingene er endret. Åpne innstillingene på nytt og prøv igjen.",
+    "storageFailed": "Kunne ikke oppdatere eller fjerne lagrede innstillinger. Sjekk lagringen i nettleseren før du fortsetter.",
+    "pageOnly": "Nettleseren kunne ikke lagre innstillingene. De gjelder bare på denne siden.",
+    "needKey": "Skriv inn API-nøkkelen for denne leverandøren.",
+    "invalidURL": "Bruk en gyldig API-adresse.",
+    "modelsFailed": "Kunne ikke hente modellene. Sjekk adressen og nøkkelen."
   },
   "es": {
     "button": "Comentarios",
@@ -265,7 +286,14 @@ CTMLocales.add("feedback",
     "showModels": "Mostrar modelos",
     "modelsFree": "Modelos gratuitos",
     "modelsOther": "Otros modelos",
-    "modelsLoaded": "{n} modelos cargados. Elige uno con ▾ junto a los campos de modelo o empieza a escribir."
+    "modelsLoaded": "{n} modelos cargados. Elige uno con ▾ junto a los campos de modelo o empieza a escribir.",
+    "forgetKey": "Eliminar clave guardada",
+    "settingsChanged": "La configuración ha cambiado. Ábrela de nuevo y vuelve a intentarlo.",
+    "storageFailed": "No se pudo actualizar o eliminar la configuración guardada. Revisa el almacenamiento del navegador antes de continuar.",
+    "pageOnly": "El navegador no pudo guardar la configuración. Solo se aplica a esta página.",
+    "needKey": "Introduce la clave API de este proveedor.",
+    "invalidURL": "Usa una URL base de API válida.",
+    "modelsFailed": "No se pudieron obtener los modelos. Comprueba la dirección y la clave."
   },
   "nn": {
     "button": "Tilbakemelding",
@@ -329,7 +357,14 @@ CTMLocales.add("feedback",
     "showModels": "Vis modellar",
     "modelsFree": "Gratis modellar",
     "modelsOther": "Andre modellar",
-    "modelsLoaded": "{n} modellar lasta inn. Vel med ▾ ved modellfelta eller byrj å skrive."
+    "modelsLoaded": "{n} modellar lasta inn. Vel med ▾ ved modellfelta eller byrj å skrive.",
+    "forgetKey": "Slett lagra nøkkel",
+    "settingsChanged": "KI-innstillingane er endra. Opne innstillingane på nytt og prøv igjen.",
+    "storageFailed": "Kunne ikkje oppdatere eller fjerne lagra innstillingar. Sjekk lagringa i nettlesaren før du held fram.",
+    "pageOnly": "Nettlesaren kunne ikkje lagre innstillingane. Dei gjeld berre på denne sida.",
+    "needKey": "Skriv inn API-nøkkelen for denne tilbydaren.",
+    "invalidURL": "Bruk ei gyldig API-adresse.",
+    "modelsFailed": "Kunne ikkje hente modellane. Sjekk adressa og nøkkelen."
   }
 }
 /*END-JSON*/

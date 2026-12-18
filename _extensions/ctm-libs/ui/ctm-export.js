@@ -99,6 +99,13 @@
     area.focus();area.select();return data;
   }
   window.CTMExport={version:1,open:open,serialize:serialize};
+  // The preview and its download handlers hold a snapshot of the old work.
+  document.addEventListener('ctm:store-clear',function(event) {
+    var scope=event.detail || {}, store=window.CTMStore;
+    if(store && ((scope.course && scope.course!==store.course) || (scope.page && scope.page!==store.page)))return;
+    var panel=document.getElementById('ctm-export-view');
+    if(panel)panel.remove();
+  });
   document.addEventListener('click',function(event) {
     var button=event.target.closest && event.target.closest('[data-ctm-export]');
     if(button)open();

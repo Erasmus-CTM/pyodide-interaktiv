@@ -86,15 +86,20 @@ for(const mode of ['cdn','local'])test('nested '+mode+' pages resolve Monaco/SVG
       p.table.assets[name].cdn.replaceAll('{version}',p.table.assets[name].version);
     const loader=[...doc.scripts].find(s=>s.src.endsWith('/min/vs/loader.js'));
     assert.equal(loader.src,base('monaco-editor')+'min/vs/loader.js');
-    assert.ok([...doc.querySelectorAll('link')].some(n=>n.href===base('monaco-editor')+'min/vs/editor/editor.main.css'));
+    const css=[...doc.querySelectorAll('link')].find(n=>n.href===base('monaco-editor')+'min/vs/editor/editor.main.css');
+    assert.ok(css);
+    for(const tag of [loader,css])assert.equal(tag.getAttribute('crossorigin'),mode==='cdn'?'anonymous':null);
+    assert.ok(![...doc.scripts].some(s=>s.src.endsWith('/editor.main.js')), 'AMD loads the editor only after the loader succeeds');
     assert.ok([...doc.scripts].some(s=>s.src===base('font-awesome')+'js/all.min.js'),'SVG kit retained');
     let configured;
     const js=fs.readFileSync(path.join(p.libs,'assets.js'),'utf8');
     const amd={URL,document:{baseURI:'https://course.test/sub/page.html'},CTM_ASSETS:scope.CTM_ASSETS,require:{config:c=>{configured=c;}}};
     vm.runInNewContext(js,amd);
     vm.runInNewContext(doc.querySelector('#qpyodide-monaco-editor-init').textContent,amd);
+    // A failed loader leaves EditorUnit in charge of its per-cell warning.
+    assert.doesNotThrow(()=>vm.runInNewContext(doc.querySelector('#qpyodide-monaco-editor-init').textContent,{}));
     assert.equal(configured.paths.vs,base('monaco-editor')+'min/vs','actual resolver returns absolute AMD base');
-    assert.doesNotMatch(html,/\{\{MONACOLOADER\}\}|cdnjs\.cloudflare\.com/);
+    assert.doesNotMatch(html,/\{\{MONACO(?:LOADER|CORS)\}\}|cdnjs\.cloudflare\.com/);
   }finally{fs.rmSync(p.dir,{recursive:true,force:true});}
 });
 

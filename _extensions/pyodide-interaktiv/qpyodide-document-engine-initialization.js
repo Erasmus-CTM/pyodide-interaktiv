@@ -46,7 +46,14 @@ function qpyodideShowSetupFailed(proxy, err) {
   retry.className = "btn btn-default qpyodide-button qpyodide-button-retry";
   retry.textContent = QP_L.setupRetry;
   retry.addEventListener("click", () => {
+    const focused = document.activeElement === retry;
     qpyodideUpdateStatusHeaderSpinner(QP_L.workerInitPackages);
+    // The spinner replaces Retry. Keep keyboard focus on the persistent
+    // status paragraph and let Tab reach another Retry if setup fails again.
+    if (focused) {
+      qpyodideStartupMessage.tabIndex = -1;
+      qpyodideStartupMessage.focus();
+    }
     proxy.retrySetup().then(
       () => qpyodideUpdateStatusHeader(QP_L.engineReady),
       (again) => {
