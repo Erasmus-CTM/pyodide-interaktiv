@@ -70,7 +70,7 @@
   const activities = '.ctm-stack,.math-exercise-cell,.py-exercise-cell,[data-ctm-component]';
   const excluded = 'script,style,template,noscript,nav,header,footer,aside,form,button,input,textarea,select,dialog,iframe,' +
     '[hidden],[aria-hidden="true"],.hidden,.solution,.hint,.answer,.ctm-solution,.ctm-hint,.ai-feedback,.ctm-save-bar,' +
-    '.ctm-export-view,.ctm-progress,.callout-collapse,.cell-output,.ctm-settings-toolbar,.anchorjs-link,details:not(.reading-step)';
+    '.ctm-export-view,.ctm-progress,.cell-output,.ctm-settings-toolbar,.anchorjs-link,details:not(.reading-step)';
   function addAnchors() {
     document.querySelectorAll(activities).forEach(element => {
       const id = element.dataset.ctmRuntimeId;
@@ -85,7 +85,7 @@
   }
   function prose(node) {
     if (node.nodeType === 3) return markdownText(node.data.replace(/\s+/g, ' '));
-    if (node.nodeType !== 1 || node.matches(excluded + ',' + activities) || node.style.display === 'none') return '';
+    if (node.nodeType !== 1 || node.matches(excluded + ',' + activities + ',.callout-collapse') || node.style.display === 'none') return '';
     if (node.matches('br')) return '  \n';
     if (node.matches('code') && !node.children.length) {
       const ticks = '`'.repeat(1 + Math.max(0, ...(node.textContent.match(/`+/g) || []).map(v => v.length)));
@@ -129,7 +129,10 @@
       const host = cell.insertionLocation;
       if (!host || !root.contains(host) || host.closest(excluded + ',' + activities)) continue;
       if (cell.options.context === 'setup') {
-        if (!['false', false].includes(cell.options.include)) setups.push(cell.code);
+        // Context setup is runnable in Jupyter. The notebook filter accepts
+        // true and 1 (ignoring case), and defaults an omitted include to true.
+        const include = String(cell.options.include ?? '').trim().toLowerCase();
+        if (['', 'true', '1'].includes(include) && !host.closest('.callout-collapse')) setups.push(cell.code);
       } else if (cell.units) blocks.set(host, cell.units);
     }
     if (setups.length) {
@@ -137,25 +140,36 @@
       setups.forEach(code);
     }
     const attempts = new Map();
-    for (const item of window.CTMStore?.exportItems() || []) {
+    for (const item of window.CTMStore?.exportItems({identifyCodeEdits: true}) || []) {
       if (item.element?.matches('.py-exercise-cell')) {
         const part = item.parts.find(part => part.kind === 'code');
-        if (part) attempts.set(item.element, part.text);
+        if (part && (item.editedCode || !item.element.closest('.callout-collapse'))) attempts.set(item.element, part.text);
       }
     }
-    function visit(element) {
+    function visit(element, editsOnly = false) {
       if (element.matches(excluded) || element.style.display === 'none') return;
+      // Collapsible callouts may contain answers. Keep student edits in
+      // place without exporting the surrounding explanation or starters.
+      editsOnly = editsOnly || element.matches('.callout-collapse');
       if (blocks.has(element)) {
-        for (const unit of blocks.get(element)) code(unit.getCode());
+        for (const unit of blocks.get(element)) {
+          const live = unit.getCode();
+          if (!editsOnly || (!unit.isReadOnly && typeof unit.code === 'string' && live !== unit.code)) code(live);
+        }
         return;
       }
       if (element.matches(activities)) {
+        if (editsOnly && !attempts.has(element)) return;
         const label = element.dataset.ctmId || element.dataset.stackId || element.id;
         md(link(t('notebookExercise', 'Open exercise on the lesson page') + (label ? ' · ' + label : ''), element.id));
         if (attempts.has(element)) code(attempts.get(element));
         return;
       }
       if (element.matches('[id^="qpyodide-insertion-location-"],.cell,.sourceCode,.ctm-feedback,.ai-feedback-ignore:not(.stack-question-group)')) return;
+      if (editsOnly) {
+        for (const child of element.children) visit(child, true);
+        return;
+      }
       // Quarto lists may contain paragraphs, editors and exercises
       // interleaved in one item. Keep each block in its original position.
       if (element.matches('li')) {
@@ -202,24 +216,29 @@
     if(previous && previous.closest('dialog#ctm-settings')) previous=document.querySelector('.ctm-settings-toolbar button');
     if(old)old.remove();
     var heading=document.querySelector('main h1') || document.querySelector('h1');
-    var data=serialize(items(),{course:window.CTMStore?CTMStore.course:location.pathname,title:heading?heading.textContent:document.title,at:new Date().toISOString()});
     var panel=document.createElement('section'),title=document.createElement('h2'),area=document.createElement('textarea'),actions=document.createElement('div');
     panel.id='ctm-export-view';panel.className='ctm-export-view';panel.setAttribute('role','region');
     panel.setAttribute('aria-label',t('exportTitle','Export my answers'));
     title.textContent=t('exportTitle','Export my answers');
-    area.value=data.markdown;area.readOnly=true;area.rows=20;area.setAttribute('aria-label',title.textContent);
+    // The panel can stay open while editors change or a check completes.
+    function refresh() {
+      var data=serialize(items(),{course:window.CTMStore?CTMStore.course:location.pathname,title:heading?heading.textContent:document.title,at:new Date().toISOString()});
+      area.value=data.markdown;
+      return data;
+    }
+    area.readOnly=true;area.rows=20;area.setAttribute('aria-label',title.textContent);
     function button(label,action) {
       var element=document.createElement('button');element.type='button';element.textContent=label;element.setAttribute('aria-label',label);
       element.addEventListener('click',action);actions.appendChild(element);return element;
     }
-    button(t('copyAll','Copy all'),function(){window.CTMCopy.text(data.markdown,{label:t('copyAll','Copy all')});});
+    button(t('copyAll','Copy all'),function(){window.CTMCopy.text(refresh().markdown,{label:t('copyAll','Copy all')});});
     function download(content,mime,filename) {
       var url=URL.createObjectURL(new Blob([content],{type:mime})),link=document.createElement('a');
       link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();
       setTimeout(function(){URL.revokeObjectURL(url);},10000);
     }
-    button(t('downloadMarkdown','Download .md'),function(){download(data.markdown,'text/markdown;charset=utf-8','my-answers.md');});
-    button(t('downloadHTML','Download .html'),function(){download(data.html,'text/html;charset=utf-8','my-answers.html');});
+    button(t('downloadMarkdown','Download .md'),function(){download(refresh().markdown,'text/markdown;charset=utf-8','my-answers.md');});
+    button(t('downloadHTML','Download .html'),function(){download(refresh().html,'text/html;charset=utf-8','my-answers.html');});
     if (config.export !== false && !window.qpyodideExamOutput &&
         document.querySelector('.py-exercise-cell,.qpyodide-interactive-area')) {
       button(t('downloadNotebook','Download Jupyter notebook (.ipynb)'), function () {
@@ -231,10 +250,11 @@
     var bar=document.querySelector('.ctm-save-bar');
     if(bar && !bar.closest('dialog'))bar.insertAdjacentElement('afterend',panel);else(document.querySelector('main') || document.body).prepend(panel);
     if(window.CTMSettings)window.CTMSettings.close();
-    area.focus();area.select();return data;
+    var data=refresh();
+    area.focus();area.select();area.addEventListener('focus',refresh);return data;
   }
   window.CTMExport={version:1,open:open,serialize:serialize};
-  // The preview and its download handlers hold a snapshot of the old work.
+  // Close the preview immediately after deleting the work it displays.
   document.addEventListener('ctm:store-clear',function(event) {
     var scope=event.detail || {}, store=window.CTMStore;
     if(store && ((scope.course && scope.course!==store.course) || (scope.page && scope.page!==store.page)))return;

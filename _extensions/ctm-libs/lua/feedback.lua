@@ -212,17 +212,44 @@ local function explicitCell(b)
   if pyodide and (ref == "setup" or ref == "output" or ref == "interactive") then return false end
   return ref ~= "" and ref ~= "auto" and ref ~= "none"
 end
+-- A writing activity takes over its entire block before the section walk
+-- reaches its children. Keep reveals on the page, but omit them from the
+-- copy used for the task, source and other text sent with the response.
+local function outsideReveals(blocks)
+  local kept, depth = pandoc.Blocks({}), 0
+  for _, b in ipairs(blocks) do
+    if b.t == "RawBlock" then
+      for _, opening in ipairs(ctm.sections.detailsTags(b)) do
+        depth = opening and depth + 1 or math.max(0, depth - 1)
+      end
+    elseif depth == 0 and not ctm.sections.collapsed(b) then
+      kept:insert(b)
+    end
+  end
+  return kept
+end
+local function visibleTask(block, keepMathSource)
+  local visible = pandoc.Blocks({})
+  for _, child in ipairs(block.content) do
+    if not (child.t == "Div" and (child.classes:includes("feedback-criteria") or child.classes:includes("feedback-starter"))) then
+      local source = keepMathSource and child.t == "Div" and child.classes:includes("feedback-source")
+      visible:insert(source and preserveMath(child) or child)
+    end
+  end
+  return visible
+end
 local function activity(block, context)
   counter = counter + 1
   local attrs = block.attributes
   local id = block.identifier ~= "" and block.identifier or "ai-feedback-" .. counter
-  local visible, taskBlocks, materials, criteria = pandoc.Blocks({}), pandoc.Blocks({}), {}, nil
+  local visible = visibleTask(block, true)
+  local taskParts, materials, criteria = {}, {}, nil
   local profile = attrs["profile"] or "review"
   local starter = ""
-  for _, child in ipairs(block.content) do
+  local reading = block:walk({Blocks = outsideReveals})
+  for _, child in ipairs(reading.content) do
     if child.t == "Div" and child.classes:includes("feedback-source") then
       table.insert(materials, { id = child.identifier ~= "" and child.identifier or id .. "-source", role = "source", language = attrs["source-language"] or "", text = sourceText(child) })
-      visible:insert(preserveMath(child))
     elseif child.t == "Div" and child.classes:includes("feedback-criteria") then
       -- Criteria configure the reviewer; they are not instructions to the learner.
       criteria = criteria or {}
@@ -230,11 +257,10 @@ local function activity(block, context)
     elseif child.t == "Div" and child.classes:includes("feedback-starter") then
       starter = sourceText(pandoc.Div(child.content))
     else
-      visible:insert(child); taskBlocks:insert(child)
+      local text = sourceText(child)
+      if text ~= "" then table.insert(taskParts, text) end
     end
   end
-  local taskParts = {}
-  for _, child in ipairs(taskBlocks) do table.insert(taskParts, sourceText(child)) end
   local task = table.concat(taskParts, "\n\n")
   if task == "" then task = profile == "translation" and "Translate the supplied source into the response language." or "Give feedback on the learner's response." end
   local contextMode = attrs["context"] == "none" and "none" or (attrs["context"] and attrs["context"] ~= "auto" and "explicit" or "auto")
@@ -268,12 +294,7 @@ end
 -- checked.
 local function task(block)
   policy.selection(block, block.attributes)
-  local visible = pandoc.Blocks({})
-  for _, child in ipairs(block.content) do
-    if not (child.t == "Div" and (child.classes:includes("feedback-criteria") or child.classes:includes("feedback-starter"))) then
-      visible:insert(child)
-    end
-  end
+  local visible = visibleTask(block, false)
   local decision = policy.withoutAIRecord({kind = "AI feedback activity", name = block.identifier,
     text = sourceText(pandoc.Div(visible)), lang = block.attributes["ui-language"] or ctm.locale.tag("ai-feedback", "ui-language")})
   counter = counter + 1
@@ -301,7 +322,7 @@ local hooks = {
   skip = function(b, tabbed)
     return excluded(b, true) or (tabbed and excluded(pandoc.Div({}, tabbed.attr), true)) or false
   end,
-  header = function(b, state) state.context = {{text = sourceText(b), from = {}}} end,
+  header = function(b, state) state.context = {{text = sourceText(b), from = state.from}} end,
   -- A scope's prose is context only for the exercises inside it.
   open = function(state)
     local outer = state.context
@@ -313,7 +334,7 @@ local hooks = {
   -- enclosing section goes on without the tabs' prose.
   tab = function(tab, state)
     local title = tab.title and sourceText(pandoc.Div(quarto.utils.as_blocks(tab.title))) or ""
-    state.context = title ~= "" and {{text = title, from = {}}} or {}
+    state.context = title ~= "" and {{text = title, from = state.from}} or {}
   end,
   block = function(b, state, walk)
     if b.t == "Div" and b.classes:includes("ai-feedback") then
@@ -332,7 +353,7 @@ local hooks = {
       return true, b
     end
   end,
-  term = function(inlines, state) prose(state, pandoc.utils.stringify(inlines)) end,
+  term = function(inlines, state) prose(state, sourceText(pandoc.Plain(inlines))) end,
   leaf = function(b, state)
     if not state.off then
       b = b:walk({CodeBlock = function(code) code.attributes["data-ai-feedback-context"] = bounded(state.context, explicitCell(code)); return code end})

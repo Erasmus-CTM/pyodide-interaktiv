@@ -292,6 +292,9 @@ async function init(cfg) {
       emitOutput(text, 'stderr');
     }
   });
+  // The core files worked. A later package or lesson error must not
+  // invalidate them, even if another interpreter is still starting.
+  if (config.shareFiles) self.postMessage({type: "distributionReady"});
   quietPackageLoading(pyodide);
   // The stop probe (see interruptBuffer); an isolated page adds its shared
   // buffer through setInterrupt.
@@ -574,6 +577,10 @@ async function distributionModules() {
     const file = await pageFile(config.indexURL + name);
     const url = URL.createObjectURL(await file.blob());
     try { return await import(url); }
+    catch (error) {
+      self.postMessage({type: "distributionInvalid", url: config.indexURL + name});
+      throw error;
+    }
     finally { URL.revokeObjectURL(url); }
   }
   const [mod] = await Promise.all([load("pyodide.mjs"), load("pyodide.asm.js")]);
@@ -982,6 +989,19 @@ function assertMessageBudget(value) {
   }
 }
 
+// A required package can fail without Pyodide rejecting its promise.
+// Never run a submission or its tests after a failed install. Import scans
+// can also raise a Python syntax error, which is not a download failure.
+async function loadRequired(msg) {
+  const errors = [];
+  const options = {checkIntegrity: true, errorCallback: text => errors.push(String(text))};
+  if (msg.type === "loadPackage") await pyodide.loadPackage(msg.name, options);
+  else await pyodide.loadPackagesFromImports(msg.code, options);
+  if (errors.length) {
+    throw Object.assign(new Error(errors.join("\n")), {code: "python-runtime-unavailable"});
+  }
+}
+
 async function handleMessage(msg) {
   try {
     let value = true;
@@ -1006,10 +1026,8 @@ async function handleMessage(msg) {
         value = await runPythonRaw(msg.code);
         break;
       case "loadPackagesFromImports":
-        await pyodide.loadPackagesFromImports(msg.code);
-        break;
       case "loadPackage":
-        await pyodide.loadPackage(msg.name);
+        await loadRequired(msg);
         break;
       case "setGlobal":
         pyodide.globals.set(msg.name, pyodide.toPy(msg.value));
@@ -1022,8 +1040,10 @@ async function handleMessage(msg) {
     self.postMessage({ type: "result", id: msg.id, value: value });
   } catch (err) {
     const message = String((err && err.message) || err).slice(0, 16384);
+    const unavailable = msg.type === 'init' || msg.type === 'loadPackage' || err?.code === 'python-runtime-unavailable';
     self.postMessage({ type: "error", id: msg.id, message,
-      ...(message.includes('ctm-input-unavailable:') ? {code: 'input-unavailable'} : {}) });
+      ...(unavailable ? {code: 'python-runtime-unavailable'} :
+          message.includes('ctm-input-unavailable:') ? {code: 'input-unavailable'} : {}) });
   }
 }
 
@@ -1083,6 +1103,8 @@ self.onmessage = function(event) {
   // A page owns the downloads, never an interpreter's memory. Blob is
   // immutable and structured cloning it does not transfer ownership.
   const files = new Map();
+  const workingFiles = new WeakSet();
+  const retryFiles = new Set();
   function distributionFile(base, url) {
     if (typeof url !== "string" || !url.startsWith(base)) return Promise.reject(new Error("Unknown Python file"));
     if (files.has(url)) return files.get(url);
@@ -1101,7 +1123,8 @@ self.onmessage = function(event) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 180000);
       try {
-        const response = await root.fetch(url, {integrity, signal: controller.signal});
+        const response = await root.fetch(url, {integrity, signal: controller.signal,
+          ...(retryFiles.delete(url) ? {cache: "reload"} : {})});
         if (response.status !== 200) throw new Error("HTTP " + response.status + " for " + name);
         const blob = await response.blob();
         if (!blob.size) throw new Error("Empty Python file: " + name);
@@ -1118,7 +1141,9 @@ self.onmessage = function(event) {
       } finally { clearTimeout(timer); }
     })();
     files.set(url, pending);
-    pending.catch(() => files.delete(url));
+    pending.catch(() => {
+      if (files.get(url) === pending) { files.delete(url); retryFiles.add(url); }
+    });
     return pending;
   }
 
@@ -1270,9 +1295,24 @@ self.onmessage = function(event) {
     // this proxy reject at once instead of waiting for an answer that never
     // comes.
     let gone = null, replacement = null;
+    // A complete HTTP 200 can still contain a broken module or interpreter.
+    // Retire only the files this boot used, never a successful boot's files
+    // or the replacement files fetched while a slower worker was failing.
+    let bootFiles = options.shareFiles ? new Map() : null;
+    function discardBootFiles(badURL) {
+      if (!bootFiles) return;
+      for (const [url, pending] of bootFiles) {
+        if (badURL && url !== badURL) continue;
+        if (files.get(url) !== pending || workingFiles.has(pending)) continue;
+        files.delete(url);
+        retryFiles.add(url);
+      }
+      bootFiles = null;
+    }
     function failWorker(error) {
       if (gone) return;
       gone = error;
+      discardBootFiles();
       URL.revokeObjectURL(stopURL);
       worker.terminate();
       for (const entry of pending.values()) entry.reject(error);
@@ -1308,10 +1348,22 @@ self.onmessage = function(event) {
     worker.onmessage = (event) => {
       if (gone) return;
       const msg = event.data;
+      if (msg.type === 'distributionReady' && bootFiles) {
+        for (const pending of bootFiles.values()) workingFiles.add(pending);
+        bootFiles = null;
+        return;
+      }
+      if (msg.type === 'distributionInvalid') { discardBootFiles(msg.url); return; }
       if (msg.type === 'distributionFile' && options.shareFiles) {
-        distributionFile(options.indexURL, msg.url).then(
+        const pending = distributionFile(options.indexURL, msg.url);
+        bootFiles?.set(msg.url, pending);
+        pending.then(
           blob => msg.port.postMessage({blob}),
-          error => msg.port.postMessage({error: String(error)})
+          error => {
+            // The failed download evicts itself. Keep its healthy siblings.
+            bootFiles = null;
+            msg.port.postMessage({error: String(error)});
+          }
         ).finally(() => msg.port.close());
         return;
       }

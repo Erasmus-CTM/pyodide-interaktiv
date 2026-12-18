@@ -260,6 +260,9 @@ async function init(cfg) {
       emitOutput(text, 'stderr');
     }
   });
+  // The core files worked. A later package or lesson error must not
+  // invalidate them, even if another interpreter is still starting.
+  if (config.shareFiles) self.postMessage({type: "distributionReady"});
   quietPackageLoading(pyodide);
   // The stop probe (see interruptBuffer); an isolated page adds its shared
   // buffer through setInterrupt.
@@ -542,6 +545,10 @@ async function distributionModules() {
     const file = await pageFile(config.indexURL + name);
     const url = URL.createObjectURL(await file.blob());
     try { return await import(url); }
+    catch (error) {
+      self.postMessage({type: "distributionInvalid", url: config.indexURL + name});
+      throw error;
+    }
     finally { URL.revokeObjectURL(url); }
   }
   const [mod] = await Promise.all([load("pyodide.mjs"), load("pyodide.asm.js")]);
@@ -950,6 +957,19 @@ function assertMessageBudget(value) {
   }
 }
 
+// A required package can fail without Pyodide rejecting its promise.
+// Never run a submission or its tests after a failed install. Import scans
+// can also raise a Python syntax error, which is not a download failure.
+async function loadRequired(msg) {
+  const errors = [];
+  const options = {checkIntegrity: true, errorCallback: text => errors.push(String(text))};
+  if (msg.type === "loadPackage") await pyodide.loadPackage(msg.name, options);
+  else await pyodide.loadPackagesFromImports(msg.code, options);
+  if (errors.length) {
+    throw Object.assign(new Error(errors.join("\n")), {code: "python-runtime-unavailable"});
+  }
+}
+
 async function handleMessage(msg) {
   try {
     let value = true;
@@ -974,10 +994,8 @@ async function handleMessage(msg) {
         value = await runPythonRaw(msg.code);
         break;
       case "loadPackagesFromImports":
-        await pyodide.loadPackagesFromImports(msg.code);
-        break;
       case "loadPackage":
-        await pyodide.loadPackage(msg.name);
+        await loadRequired(msg);
         break;
       case "setGlobal":
         pyodide.globals.set(msg.name, pyodide.toPy(msg.value));
@@ -990,8 +1008,10 @@ async function handleMessage(msg) {
     self.postMessage({ type: "result", id: msg.id, value: value });
   } catch (err) {
     const message = String((err && err.message) || err).slice(0, 16384);
+    const unavailable = msg.type === 'init' || msg.type === 'loadPackage' || err?.code === 'python-runtime-unavailable';
     self.postMessage({ type: "error", id: msg.id, message,
-      ...(message.includes('ctm-input-unavailable:') ? {code: 'input-unavailable'} : {}) });
+      ...(unavailable ? {code: 'python-runtime-unavailable'} :
+          message.includes('ctm-input-unavailable:') ? {code: 'input-unavailable'} : {}) });
   }
 }
 

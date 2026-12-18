@@ -381,7 +381,26 @@
       if (!enabled()) entry.unsaved = true;
       savedHere = false; updateBar();
       emit('ctm:answer-change', {component: options.component, id: entry.id, runtimeId: entry.runtimeId, answered: true});
-      entry.timer = setTimeout(flush, delay);
+      entry.timer = setTimeout(autosave, delay);
+    }
+    function autosave() {
+      // A mode change in another tab may precede its storage event.
+      if (options.autoSave && !options.autoSave()) draft();
+      else flush();
+    }
+    // A manual editor can have a live draft with no scheduled write. Keep
+    // the notice until explicit Save, reset or undo to the saved contents.
+    function draft() {
+      cancel(entry);
+      var inputs = options.read();
+      var record = writable(entry) ? parse(get(key(entry.id))) : null;
+      entry.hasWork = inputs != null;
+      entry.unsaved = entry.hasWork
+        ? failed.localStorage || !valid(record, options.component) || record.source !== options.source ||
+          JSON.stringify(record.inputs) !== JSON.stringify(inputs)
+        : !!record;
+      if (!entry.unsaved) sizeWarning(entry, false);
+      updateBar();
     }
     function result(detail) {
       detail = detail || {};
@@ -459,8 +478,11 @@
       }
       return storage(kind, 'set', name, JSON.stringify(record));
     }
-    entry.flush = flush;
-    return {restore: restore, restoreChoice: restoreChoice, choice: choice, changed: changed, result: result, clear: clear, flush: flush, cancel: function () { cancel(entry); }};
+    entry.flush = autosave;
+    return {restore: restore, restoreChoice: restoreChoice, choice: choice, changed: changed, draft: draft,
+      result: result, clear: clear, flush: flush, cancel: function (keepDraft) {
+        if (keepDraft && entry.timer) draft(); else cancel(entry);
+      }};
   }
   function cleanup() {
     if (!enabled() || !Array.isArray(config.exercises)) return;
@@ -559,7 +581,7 @@
   window.addEventListener('pagehide', function () { entries.forEach(function (entry) { if (entry.timer) entry.flush(); }); });
   window.CTMStore = {
     version: 1, register: register, enabled: enabled, setEnabled: setEnabled, clearPage: clearPage, clearCourse: clearCourse, seed: seed, key: key,
-    exportItems: function () {
+    exportItems: function (options) {
       return entries.filter(function (entry) { return typeof entry.options.exportItem === 'function'; }).sort(function (a, b) {
         if (!a.options.element || !b.options.element) return 0;
         return a.options.element.compareDocumentPosition(b.options.element) & 2 ? 1 : -1;
@@ -568,6 +590,12 @@
         if (!item) return null;
         var exported = Object.assign({element: entry.options.element}, item), result = entry.lastChecked || entry.lastResult;
         exported.parts = (item.parts || []).slice();
+        // A checked starter can have a saved result with no learner code.
+        // Look only at current edits, including when persistence is disabled.
+        if (options && options.identifyCodeEdits && exported.parts.some(function (part) { return part.kind === 'code'; })) {
+          var inputs = entry.options.read();
+          exported.editedCode = !!inputs && typeof inputs.code === 'string';
+        }
         if (result) {
           var locale = config.messages && config.messages.locale || 'en';
           var date = new Date(result.at).toLocaleDateString(locale), percent = (result.score * 100).toLocaleString(locale);
