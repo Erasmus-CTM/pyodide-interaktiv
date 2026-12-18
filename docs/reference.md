@@ -32,8 +32,7 @@ your provider and model according to your institution's access and usage terms.
 
 All cells and integrated exercises open the same settings dialog. Choose
 **This tab** or **Remember on this device** for storage. A saved key is sent only
-to the configured provider. Previously saved Pyodide settings can be imported
-explicitly. No provider is selected automatically.
+to the configured provider. If your key is only in the old Pyodide settings, enter it here for this site. No provider is selected automatically.
 
 Feedback can be requested before Python has loaded or before code has run.
 Direct mode with incomplete settings offers a button to open the same dialog.
@@ -714,13 +713,11 @@ extension (the repository ships a copy; see [installation](installation.md)).
 The Pyodide filter loads it automatically; existing filter lists need no
 extra entry. The
 gear opens one shared settings dialog for all exercises on the page; copy-prompt
-mode is the default. Previously saved Pyodide credentials are offered for explicit
-import in that dialog. Settings storage follows `ai-feedback: storage:` when it
+mode is the default. The dialog uses only the current site’s settings. Settings storage follows `ai-feedback: storage:` when it
 is set, otherwise `pyodide: feedback-storage:` (default `session`: the settings,
 the API key included, stay in the browser tab; `local` remembers them on the device
-and is an explicit choice); learners can change it in the dialog. A configuration
-that an earlier version saved in local storage is still read, and saving the dialog
-with "This tab" moves it to the tab.
+and is an explicit choice); learners can change it in the dialog. If you saved settings for this site on the device, choosing
+"This tab" and saving moves them to the tab. Old shared records remain untouched.
 
 Supply `#| task: ...` for the assignment and optionally
 `#| feedback-context: context-id` for explicitly selected prose. Omitted feedback
