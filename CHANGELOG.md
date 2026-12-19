@@ -2,6 +2,10 @@
 
 ## Unreleased (2.0.0 with step 8)
 
+- Notebook downloads include reference tables and printed code examples from the lesson.
+
+- Feedback instructions keep derivative signs such as `u''(x)`, apostrophes and quotation marks inside the task text.
+
 - Notebook tools wrap on phones. Screen readers can identify the editor and the prompt from Python. Confirming a character with an input method no longer sends the answer early.
 - Manual saving follows changes in another tab and warns about unsaved edits. A local page loads the editor stylesheet once.
 

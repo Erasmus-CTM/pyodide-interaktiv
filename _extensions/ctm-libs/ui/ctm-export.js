@@ -83,9 +83,14 @@
   function markdownText(value) {
     return String(value).replace(/([\\`*_{}[\]<>#!|~$])/g, '\\$1');
   }
+  const omittedText = excluded + ',' + activities +
+    ',.callout-collapse,.cell,.ctm-feedback,.ai-feedback-ignore,[id^="qpyodide-insertion-location-"]';
+  function omit(node) {
+    return node.nodeType !== 1 || node.matches(omittedText) || node.style.display === 'none';
+  }
   function prose(node) {
     if (node.nodeType === 3) return markdownText(node.data.replace(/\s+/g, ' '));
-    if (node.nodeType !== 1 || node.matches(excluded + ',' + activities + ',.callout-collapse') || node.style.display === 'none') return '';
+    if (omit(node)) return '';
     if (node.matches('br')) return '  \n';
     if (node.matches('code') && !node.children.length) {
       const ticks = '`'.repeat(1 + Math.max(0, ...(node.textContent.match(/`+/g) || []).map(v => v.length)));
@@ -105,6 +110,46 @@
     if (node.matches('em,i')) return '*' + content + '*';
     return content;
   }
+  // Keep indentation and literal characters in printed examples. They are
+  // reading material, so running all the notebook cells never executes them.
+  function printedCode(pre) {
+    function raw(node) {
+      if (node.nodeType === 3) return node.data;
+      if (omit(node)) return '';
+      if (node.matches('br')) return '\n';
+      return Array.from(node.childNodes, raw).join('');
+    }
+    const code = pre.querySelector(':scope > code');
+    if (!code) return '';
+    const text = raw(code).replace(/\n$/, '');
+    if (!text.trim()) return '';
+    const language = Array.from(code.classList).find(name =>
+      name !== 'sourceCode' && /^[a-z][a-z0-9+-]*$/i.test(name)) || '';
+    const fence = '`'.repeat(1 + Math.max(2, ...(text.match(/`+/g) || []).map(run => run.length)));
+    return fence + language.replace(/^language-/, '') + '\n' + text + '\n' + fence;
+  }
+
+  function lessonTable(table) {
+    const rows = [];
+    let hasHeadings = false;
+    for (const row of table.rows) {
+      if (omit(row) || omit(row.parentElement)) continue;
+      const cells = Array.from(row.cells, cell => prose(cell).trim()
+        .replace(/\s*\n\s*/g, ' ').replace(/(?<!\\)\|/g, '\\|'));
+      if (cells.some(Boolean)) {
+        if (!rows.length) hasHeadings = Array.from(row.cells).every(cell => cell.tagName === 'TH');
+        rows.push(cells);
+      }
+    }
+    if (!rows.length) return '';
+    const width = Math.max(...rows.map(row => row.length));
+    const header = hasHeadings ? rows.shift() : [];
+    const line = values => '| ' + Array.from({length: width}, (_, i) => values[i] || '').join(' | ') + ' |';
+    const caption = table.caption && prose(table.caption).trim();
+    return (caption ? caption + '\n\n' : '') +
+      [line(header), line(Array(width).fill('---')), ...rows.map(line)].join('\n');
+  }
+
   function notebook(t) {
     const root = document.querySelector('main') || document.body;
     const cells = [], blocks = new Map(), setups = [];
@@ -165,9 +210,15 @@
         if (attempts.has(element)) code(attempts.get(element));
         return;
       }
-      if (element.matches('[id^="qpyodide-insertion-location-"],.cell,.sourceCode,.ctm-feedback,.ai-feedback-ignore:not(.stack-question-group)')) return;
+      if (element.matches('[id^="qpyodide-insertion-location-"],.cell,.ctm-feedback,.ai-feedback-ignore:not(.stack-question-group)')) return;
       if (editsOnly) {
         for (const child of element.children) visit(child, true);
+        return;
+      }
+      if (element.matches('pre')) { md(printedCode(element)); return; }
+      if (element.matches('table') &&
+          !element.querySelector(activities + ',[id^="qpyodide-insertion-location-"],table')) {
+        md(lessonTable(element));
         return;
       }
       // Quarto lists may contain paragraphs, editors and exercises
@@ -182,7 +233,7 @@
           inline = '';
         }
         for (const child of element.childNodes) {
-          if (child.nodeType === 1 && child.matches('div,section,ol,ul,details,' + activities)) {
+          if (child.nodeType === 1 && child.matches('div,section,ol,ul,details,table,pre,' + activities)) {
             writeLine();
             visit(child);
           } else {

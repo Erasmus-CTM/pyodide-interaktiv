@@ -371,7 +371,9 @@ local function mergeCellOptions(localOptions)
   -- Override default options with local options
   for key, value in pairs(localOptions) do
     if type(value) == "string" then
-      value = value:gsub("[\"']", "")
+      -- Remove only enclosing quotes. Inner quotes and derivative primes
+      -- are part of the instruction sent with the student's code.
+      value = value:match('^"(.*)"$') or value:match("^'(.*)'$") or value
     end
     mergedOptions[key] = value
   end

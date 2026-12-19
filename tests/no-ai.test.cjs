@@ -54,6 +54,20 @@ test('with AI feedback the cells carry their feedback fields (the reference buil
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('feedback instructions preserve derivative primes and quotes in both cell formats', { skip }, () => {
+  const tasks = ["Solve -u''(x) = 12x² and compare u'(0).", 'Print "ready" first.', "Find f''"];
+  const cells = ['```{pyodide-python}', '#| task: "' + tasks[0] + '"', 'print(1)', '```', '',
+    '```{.python}', "# pyodide: task='" + tasks[1] + "'", 'print(2)', '```', '',
+    '```{pyodide-python}', '#| task: ' + tasks[2], 'print(3)', '```'].join('\n');
+  const dir = project({ '_quarto.yml': QUARTO_YML, 'policies.yml': POLICIES,
+    'page.qmd': '---\ntitle: Derivatives\n---\n\n' + cells + '\n' });
+  try {
+    const r = render(dir);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(page(dir, 'page.html').cells.map(c => c.options.task), tasks);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 for (const [how, env, extra] of [['ai-feedback: enabled: false', {}, '  enabled: false\n'], ['CTM_FEEDBACK=off', { CTM_FEEDBACK: 'off' }, '']]) {
   test('without AI feedback (' + how + '): no feedback, no AI-only fields, the cells still run; the page builds without without-ai', { skip }, () => {
     const dir = project({ '_quarto.yml': QUARTO_YML + extra, 'policies.yml': POLICIES, 'page.qmd': '---\ntitle: t\n---\n' + CELLS });
