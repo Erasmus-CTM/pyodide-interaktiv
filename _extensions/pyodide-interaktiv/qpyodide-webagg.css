@@ -1,0 +1,85 @@
+/* Matplotlib 3.8.4 mpl.css. License in qpyodide-webagg.js. */
+/* General styling */
+.qpyodide-canvas-figure .ui-helper-clearfix:before,
+.qpyodide-canvas-figure .ui-helper-clearfix:after {
+  content: "";
+  display: table;
+  border-collapse: collapse;
+}
+.qpyodide-canvas-figure .ui-helper-clearfix:after {
+  clear: both;
+}
+
+/* Header */
+.qpyodide-canvas-figure .ui-widget-header {
+  border: 1px solid #dddddd;
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
+  background: #e9e9e9;
+  color: #333333;
+  font-weight: bold;
+}
+
+/* Toolbar and items */
+.qpyodide-canvas-figure .mpl-toolbar {
+  width: 100%;
+}
+
+.qpyodide-canvas-figure .mpl-toolbar div.mpl-button-group {
+  display: inline-block;
+}
+
+.qpyodide-canvas-figure .mpl-button-group + .mpl-button-group {
+  margin-left: 0.5em;
+}
+
+.qpyodide-canvas-figure .mpl-widget {
+  background-color: #fff;
+  border: 1px solid #ccc;
+  display: inline-block;
+  cursor: pointer;
+  color: #333;
+  padding: 6px;
+  vertical-align: middle;
+}
+
+.qpyodide-canvas-figure .mpl-widget:disabled,
+.qpyodide-canvas-figure .mpl-widget[disabled] {
+  background-color: #ddd;
+  border-color: #ddd !important;
+  cursor: not-allowed;
+}
+
+.qpyodide-canvas-figure .mpl-widget:disabled img,
+.qpyodide-canvas-figure .mpl-widget[disabled] img {
+  /* Convert black to grey */
+  filter: contrast(0%);
+}
+
+.qpyodide-canvas-figure .mpl-widget.active img {
+  /* Convert black to tab:blue, approximately */
+  filter: invert(34%) sepia(97%) saturate(468%) hue-rotate(162deg) brightness(96%) contrast(91%);
+}
+
+.qpyodide-canvas-figure button.mpl-widget:focus,
+.qpyodide-canvas-figure button.mpl-widget:hover {
+  background-color: #ddd;
+  border-color: #aaa;
+}
+
+.qpyodide-canvas-figure .mpl-button-group button.mpl-widget {
+  margin-left: -1px;
+}
+.qpyodide-canvas-figure .mpl-button-group button.mpl-widget:first-child {
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+  margin-left: 0px;
+}
+.qpyodide-canvas-figure .mpl-button-group button.mpl-widget:last-child {
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+
+.qpyodide-canvas-figure select.mpl-widget {
+  cursor: default;
+}
