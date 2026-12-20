@@ -39,9 +39,11 @@ that would combine two ctm-libs versions stops.
 
 **Quarto 1.10:** this release sends pages with blocks such as
 `{math-exercise}`, `{py-exercise}` or `{pyodide-python}` to Jupyter (an
-upstream regression, reported). Until it is fixed, add `engine: markdown` to
-the front matter of each such page (in `_quarto.yml` it has no effect), or use
-Quarto 1.8.
+upstream regression, reported). Write the dot form `{.math-exercise}`,
+`{.py-exercise}` or `{.pyodide-python}` instead: Quarto reads it as an ordinary
+code block. Until the regression is fixed, a page that keeps the older form
+needs `engine: markdown` in its front matter (in `_quarto.yml` it has no
+effect), or Quarto 1.8.
 
 Enable it in your document:
 

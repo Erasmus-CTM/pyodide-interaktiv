@@ -963,9 +963,12 @@ local function resolveIncludeEnabled(cellOverride)
   return isTruthy(resolveQuartoParam("include", cellOverride, "true"))
 end
 
--- Whether a CodeBlock is one of this extension's `{pyodide-python}` cells.
+-- Whether a CodeBlock is one of this extension's `{pyodide-python}` cells. A cell is written
+-- ```{.pyodide-python} (the dot form, which every Quarto reads as a plain code block for
+-- filters) or ```{pyodide-python} (the form of older pages, whose class Quarto keeps with its
+-- braces). Both mean the same; nothing else of the cell differs.
 local function isPyodideCell(el)
-  return el.attr and el.attr.classes:includes("{pyodide-python}")
+  return el.attr ~= nil and (el.attr.classes:includes("pyodide-python") or el.attr.classes:includes("{pyodide-python}"))
 end
 
 -- Send the already-parsed cell to the umbrella's one Python AST collector.

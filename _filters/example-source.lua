@@ -37,7 +37,8 @@ local function code(el)
   if not quarto.doc.is_format('html') then return end
   local opening
   for _, name in ipairs({'math-exercise','py-exercise','pyodide-python'}) do
-    if el.classes:includes('{'..name..'}') or el.classes:includes(name) then opening='{'..name..'}' end
+    -- Show the opening the author wrote: the dot form ```{.name} or the older ```{name}.
+    if el.classes:includes('{'..name..'}') then opening='{'..name..'}' elseif el.classes:includes(name) then opening='{.'..name..'}' end
   end
   local jsx=el.classes:includes('jsxgraph')
   if jsx then

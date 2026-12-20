@@ -5,11 +5,14 @@
 ## Usage
 
 ````markdown
-```{pyodide-python}
+```{.pyodide-python}
 x = [1, 2, 3, 4, 5]
 print(sum(x))
 ```
 ````
+
+The opening `{.pyodide-python}` (dot form) and the older `{pyodide-python}` mean the same.
+A page may use both.
 
 Every cell offers **Run** (also Shift+Enter / Ctrl+Enter), **Reset**,
 **Copy**, **Feedback**, and **+ Code block** (appends an empty, editable

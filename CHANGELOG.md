@@ -2,6 +2,8 @@
 
 ## Unreleased (2.0.0 with step 8)
 
+- Cells can be written with the dot form `{.pyodide-python}`, which every Quarto version reads as a code block. The older `{pyodide-python}` keeps working. Both forms give the same cell, labels, saved work and notebook download, and a page may mix them.
+
 - Notebook downloads include reference tables and printed code examples from the lesson.
 
 - Feedback instructions keep derivative signs such as `u''(x)`, apostrophes and quotation marks inside the task text.
