@@ -555,14 +555,15 @@ local function preloadSetting()
 end
 
 -- The keys this extension reads under `pyodide:` on HTML pages, besides `stop-after`, `lang`
--- and `save`, which ctm-libs knows for every section. pdf-autoexec and docx-autoexec act in
--- those formats and may sit in a project's `pyodide:` next to the HTML settings.
+-- and `save`, which ctm-libs knows for every section, and the `<format>-autoexec` key of
+-- each of autoexecFormats: the others act in their own formats and may sit in a project's
+-- `pyodide:` next to the HTML settings.
 local SETTINGS_KEYS = {
   "base-url", "build-variant", "home-dir", "show-startup-message", "preload-packages",
   "output-mode", "feedback", "feedback-hints", "feedback-storage", "pdf-fallback",
-  "local-storage", "local-storage-epoch", "packages", "html-autoexec", "pdf-autoexec",
-  "docx-autoexec",
+  "local-storage", "local-storage-epoch", "packages",
 }
+for _, format in ipairs(autoexecFormats) do table.insert(SETTINGS_KEYS, format .. "-autoexec") end
 
 -- `pyodide:` on HTML pages (1.9): ctm-libs' settings reader combines the
 -- section key by key across _quarto.yml, profiles, _metadata.yml and the
