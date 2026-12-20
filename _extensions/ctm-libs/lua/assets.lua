@@ -191,11 +191,36 @@ return function(ctm)
     if not quarto.doc.is_format("html") then return meta end
     M.use()
     local method = PANDOC_WRITER_OPTIONS.html_math_method
-    method = type(method) == "table" and method.method or method
+    local url = type(method) == "table" and method.url or ""
+    method = tostring(type(method) == "table" and method.method or method):lower()
     -- Quarto already supplies the actual MathJax loader through math metadata.
     -- Its legacy template flag only adds an ES6 polyfill without CORS support.
     if tostring(method):lower() == "mathjax" then meta.mathjax = false end
-    if M.mode() == "local" and tostring(method):lower() == "mathjax" then
+    -- Keep explicit course URLs in online builds. Replace Quarto's floating defaults.
+    if method == "katex" and (M.mode() == "local" or url == "" or url:find("katex@latest", 1, true)) then
+      -- Quarto's template would otherwise add a floating URL after the filters run.
+      -- Keep the global renderer available for Quarto's typesetMath and restore Monaco's AMD loader.
+      local js, css = M.url("katex", "dist/katex.min.js"), M.url("katex", "dist/katex.min.css")
+      meta.math = pandoc.MetaBlocks({pandoc.RawBlock("html", ([[
+<link rel="stylesheet" href="%s" integrity="sha384-nH0MfJ44wi1dd7w6jinlyBgljjS8EJAh2JBoRad8a3VDw2K69vfaaqm4WnR+gXtA" crossorigin="anonymous">
+<script>window.ctmSavedDefine = window.define; window.define = undefined;</script>
+<script src="%s" integrity="sha384-CwjPRVHTvLiMBFjEoij+QZViMV5rhTOIp7CJzl24JEqpRDA1sJFHVXXLURktbYYp" crossorigin="anonymous"></script>
+<script>
+window.define = window.ctmSavedDefine;
+delete window.ctmSavedDefine;
+// Keep the renderer loaded by the integrity-checked script for later feedback.
+if (window.katex?.version === "0.16.47") window.ctmPageKatex = window.katex;
+document.addEventListener("DOMContentLoaded", function () {
+  const macros = {};
+  for (const node of document.querySelectorAll("span.math")) {
+    if (node.firstChild?.nodeType === Node.TEXT_NODE && !node.closest(".ai-feedback")) {
+      katex.render(node.textContent, node, {displayMode: node.classList.contains("display"), throwOnError: false, trust: false, macros});
+    }
+  }
+});
+</script>]]):format(css, js))})
+    end
+    if method == "mathjax" and (M.mode() == "local" or url == "" or url:find("mathjax@3/", 1, true)) then
       meta.math = pandoc.MetaBlocks({pandoc.RawBlock("html", '<script src="' .. M.url("mathjax3", "es5/tex-chtml-full.js")
         .. '" id="MathJax-script" async type="text/javascript"></script>')})
     end

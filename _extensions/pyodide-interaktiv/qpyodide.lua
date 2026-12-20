@@ -1758,6 +1758,12 @@ local function enableMarkedPythonCodeCell(el)
   return buildInteractiveCell(cellCode, markerOptions)
 end
 
+-- The `#|` options a cell reads: the defaults above (Quarto's own names among them), the
+-- `<format>-autoexec` keys, and `canvas` and `snap`, which qpyodide-canvas-plots.js reads.
+local KNOWN_CELL_OPTIONS = {canvas = true, snap = true}
+for key, _ in pairs(qPyodideDefaultCellOptions) do KNOWN_CELL_OPTIONS[key] = true end
+for _, format in ipairs(autoexecFormats) do KNOWN_CELL_OPTIONS[format .. "-autoexec"] = true end
+
 -- Only the dot form can carry an id or options on its fence line, and the cell reads
 -- neither: its label and every option come from the `#|` lines. Warn about the id and
 -- about attributes named like a cell option. (Other attributes are not checked: the CTM
@@ -1781,13 +1787,9 @@ local function warnAboutFenceLine(el, cellOptions)
         .. "Write `#| label: " .. id .. "` as the first line of the cell instead.")
     end
   end
-  local options = {}
-  for key, _ in pairs(qPyodideDefaultCellOptions) do options[key] = true end
-  for _, format in ipairs(autoexecFormats) do options[format .. "-autoexec"] = true end
-  options["feedback-policy"] = nil
   local names = {}
   for key, _ in pairs(el.attr.attributes) do
-    if options[key] then table.insert(names, key) end
+    if key ~= "feedback-policy" and KNOWN_CELL_OPTIONS[key] then table.insert(names, key) end
   end
   table.sort(names)
   for _, key in ipairs(names) do
@@ -1795,12 +1797,6 @@ local function warnAboutFenceLine(el, cellOptions)
       .. " on a cell's fence line is not read. Write `#| " .. key .. ": ...` at the top of the cell instead.")
   end
 end
-
--- The `#|` options a cell reads: the defaults above (Quarto's own names among them), the
--- `<format>-autoexec` keys, and `canvas` and `snap`, which qpyodide-canvas-plots.js reads.
-local KNOWN_CELL_OPTIONS = {canvas = true, snap = true}
-for key, _ in pairs(qPyodideDefaultCellOptions) do KNOWN_CELL_OPTIONS[key] = true end
-for _, format in ipairs(autoexecFormats) do KNOWN_CELL_OPTIONS[format .. "-autoexec"] = true end
 
 -- The known option closest to a name, when it is at most two edits away and at most half
 -- the name's length (the rule of math-exercise's option-names.lua). Options are lower case,

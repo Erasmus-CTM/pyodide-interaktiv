@@ -186,37 +186,11 @@
     return html;
   }
 
-  var katexPromise;
-  // A page may keep a personal provider key in origin-readable storage. Never
-  // give a remotely delivered module that origin's privileges: rich math is
-  // available only from the course's same-origin offline asset bundle. The
-  // caller deliberately keeps the escaped TeX readable when this rejects.
-  function katexAsset() {
-    const unavailable = 'KaTeX requires same-origin local assets on pages that can store API keys.';
-    if (window.CTM_ASSETS?.mode !== 'local' || !window.CTMAssets) throw new Error(unavailable);
-    const module = window.CTMAssets.url('katex', 'dist/katex.mjs');
-    const stylesheet = window.CTMAssets.url('katex', 'dist/katex.min.css');
-    const origin = new URL(document.baseURI).origin;
-    if (new URL(module).origin !== origin || new URL(stylesheet).origin !== origin) throw new Error(unavailable);
-    return {module, stylesheet};
-  }
   async function typesetFeedback(body) {
     const nodes = [...body.querySelectorAll('.ai-feedback-math')];
     if (!nodes.length) return;
-    if (!katexPromise) {
-      const {module, stylesheet} = katexAsset();
-      if (![...document.querySelectorAll('link[rel="stylesheet"]')].some(link => link.href === stylesheet)) {
-        const style = document.createElement('link');
-        style.rel = 'stylesheet'; style.href = stylesheet; document.head.append(style);
-      }
-      // ES modules avoid collisions with Monaco's AMD loader.
-      katexPromise = import(module).then(loaded => loaded.default).catch(error => { katexPromise = null; throw error; });
-    }
-    const katex = await katexPromise;
-    if (!body.isConnected) return;
-    for (const el of nodes) {
-      katex.render(el.dataset.tex, el, {displayMode: el.dataset.display === 'true', throwOnError: false, trust: false, maxExpand: 1000, maxSize: 10, macros: {}});
-    }
+    if (!window.CTMAssets?.typeset) throw new Error('KaTeX requires verified CDN files or same-origin local assets.');
+    return window.CTMAssets.typeset(nodes);
   }
 
   function contextText(root, fieldLabels, sharedNote, activity) {

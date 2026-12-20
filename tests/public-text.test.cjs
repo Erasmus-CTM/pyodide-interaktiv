@@ -1,6 +1,6 @@
 // The repository's text speaks to teachers and maintainers about what the extension does, not about how a change
 // was tracked. This test fails on the name of the review and on finding numbers in the tracked files (the forms are
-// listed at PATTERNS); shorter design labels, such as a letter and one digit, are not checked here. The copy of
+// listed at PATTERNS); shorter design labels, such as a letter followed by one or two digits, are not checked here. The copy of
 // ctm-libs that scripts/sync-ctm-libs.py writes is ctm-libs' own text and is checked there.
 const test = require('node:test');
 const assert = require('node:assert/strict');

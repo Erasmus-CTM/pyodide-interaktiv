@@ -52,13 +52,14 @@ return function(ctm)
     end
     for _, origin in ipairs(ctm.assets.origins()) do add(origin) end
     local method = PANDOC_WRITER_OPTIONS.html_math_method
-    if type(method) == "table" and not (tostring(method.method or ""):lower() == "mathjax" and ctm.assets.mode() == "local") then
+    if type(method) == "table" and not (ctm.assets.mode() == "local" and (method.method == "mathjax" or method.method == "katex")) then
       add(method.url)
     end
     local meta = ctm.settings.meta() or {}
     for _, setting in ipairs(SCRIPT_URLS) do
       local section = meta[setting[1]]
       local value = type(section) == "table" and section[setting[2]] or nil
+      if setting[1] == "pyodide" then value = ctm.settings.get("pyodide", "base-url") end
       if value ~= nil then add(pandoc.utils.stringify(value)) end
     end
     table.sort(list)

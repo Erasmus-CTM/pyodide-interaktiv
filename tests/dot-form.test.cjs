@@ -104,7 +104,7 @@ test('an id or a cell option on the fence line warns, and the source panel shows
   fs.writeFileSync(path.join(dir,'page.qmd'),'---\ntitle: fence lines\n---\n\n'+[
    block('{.pyodide-python #labelled-id}','#| label: with-label\nprint(1)\n'),
    block('{.pyodide-python #only-id}','print(2)\n'),
-   block('{.pyodide-python task="Say \\"hi\\"" echo="false"}','#| label: with-options\nprint(3)\n'),
+   block('{.pyodide-python task="Say \\"hi\\"" echo="false" canvas="false" snap="false"}','#| label: with-options\nprint(3)\n'),
    block('{.pyodide-python note="C:\\\\temp"}','#| label: plain\nprint(4)\n'),
    block('{.pyodide-python feedback-policy="brief"}','#| label: fenced-policy\nprint(5)\n'),
    block('{.pyodide-python #same-name}','#| label: same-name\nprint(6)\n'),
@@ -115,13 +115,15 @@ test('an id or a cell option on the fence line warns, and the source panel shows
   const log=render.stderr||'';
   assert.match(log,/the id #labelled-id on a cell's fence line is not its label\. The cell's label is `with-label`: remove the id/);
   assert.match(log,/the id #only-id on a cell's fence line is not its label\. Write `#\| label: only-id`/);
+  assert.match(log,/the option canvas="false" on a cell's fence line is not read/);
+  assert.match(log,/the option snap="false" on a cell's fence line is not read/);
   assert.match(log,/the option echo="false" on a cell's fence line is not read/);
   assert.match(log,/the option task="Say \\"hi\\"" on a cell's fence line is not read/);
   assert.match(log,/the id #same-name on a cell's fence line repeats its label: remove the id/);
   // A <format>-autoexec option is a cell option too: for an HTML page, html-autoexec.
   assert.match(log,/the option html-autoexec="true" on a cell's fence line is not read\. Write `#\| html-autoexec: \.\.\.` at the top of the cell instead\./);
   assert.equal((log.match(/the option html-autoexec=/g)||[]).length,1,'exactly one warning for html-autoexec');
-  assert.equal((log.match(/on a cell's fence line/g)||[]).length,6,'one warning for each id and option, none for feedback-policy or other attributes');
+  assert.equal((log.match(/on a cell's fence line/g)||[]).length,8,'one warning for each id and option, none for feedback-policy or other attributes');
   const html=fs.readFileSync(path.join(dir,'page.html'),'utf8'),doc=new JSDOM(html).window.document;
   const panels=[...doc.querySelectorAll('details.math-example-source code')].map(e=>e.textContent.split('\n')[0]);
   assert.ok(panels.includes(fence+'{#labelled-id .pyodide-python}'),panels.join(' | '));
