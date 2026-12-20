@@ -1,5 +1,5 @@
-// A cell's HTML return value is shown in a sandboxed frame, never in the page
-// (audit part 2, F13). Structure and message handling in jsdom; the behaviour of
+// A cell's HTML return value is shown in a sandboxed frame, never in the page.
+// Structure and message handling in jsdom; the behaviour of
 // scripts in the frame, in Chromium: tests/browser/html-output.mjs.
 const test = require('node:test');
 const assert = require('node:assert/strict');

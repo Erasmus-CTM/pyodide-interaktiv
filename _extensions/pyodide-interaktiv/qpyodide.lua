@@ -2218,7 +2218,7 @@ return {
       return doc
     end
   },
-  -- The page's build message without AI feedback (P22): inside the CTM
+  -- The page's build message without AI feedback: inside the CTM
   -- Assessment package ctm-libs' end filter prints it after every component;
   -- on its own this extension prints it here, as its last pass.
   { Pandoc = function(doc)
