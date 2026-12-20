@@ -2,6 +2,9 @@
 
 ## Unreleased (2.0.0 with step 8)
 
+- A warning explains where to put the plot options `canvas` and `snap` if they appear on the opening line of a cell.
+- Formulas in feedback use a fixed version of KaTeX, online and offline. Pages with their own feedback setting keep the project's Python download address in the page security policy.
+
 - Keyboard focus stays on **Run**, or wherever the student is, when a plot's interactive controls appear. Before, the new plot could take the focus a moment later, also after a cell was run again. Clicking into a plot still gives it focus for Matplotlib's keyboard shortcuts. If Python restarts while focus is on a plot's controls, focus moves to the line that says to run the cell again instead of being lost. `tests/browser/plot-focus.mjs` checks this in a real browser with the shipped plot code (CI job `html-output-browser`, in Chromium, Firefox and WebKit). `NOTICE` names the change to the Matplotlib client.
 
 - **Cells from a file included with a leading slash** (a test, no behaviour change). `tests/slash-include.test.cjs` renders `{{< include /shared/cells.qmd >}}` from a page in a subfolder of a project, where the path starts at the project's folder, and from a single file rendered on its own, where it starts at the page's folder. In both, the included cells are cells of the page in reading order, their imports are on the page's package list, and a label that the include brings twice is reported with the name of the page that includes it.
@@ -110,9 +113,8 @@
   Tests: `tests/html-output-frame.test.cjs` (jsdom) and `tests/browser/html-output.mjs`, which CI runs in Chromium, Firefox and
   WebKit (the job `html-output-browser`).
 - **The AI-feedback settings are kept for the tab by default** (`pyodide: feedback-storage:` is `session`, was `local`; the
-  shipped ctm-libs does the same without a setting). A configuration an earlier version saved in local storage is
-  still read, and saving the dialog with "This tab" moves it to the tab; nothing moves or deletes it before that (an
-  existing key stays in local storage until the learner saves the dialog again).
+  shipped ctm-libs does the same without a setting). Settings now belong to the site. Students who saved
+  a key with the earlier version need to enter it again. The old entry stays in local storage.
 - The shipped ctm-libs is the CTM Assessment 1.0 review head 3916076 (bounded AI
   feedback streams, `ctm-assessment: exam`, the STACK local-build stop, one
   installation per page by code identity). The stale
