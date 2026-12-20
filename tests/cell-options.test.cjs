@@ -35,6 +35,7 @@ test('a misspelt cell option warns with the option it probably meant, and the re
  'page.qmd':page([
   '#| label: total\n#| autorn: true\n#| read-onyl: true\nprint(1)\n',
   '#| speling-mistake: yes\n#| speling-mistake: again\nprint(2)\n',
+  '#| label: spaced\n#| autorun : true\n#| autorn : true\n#| speling-mistake : yes\nprint(4)\n',
   '#| autorun: true\n#| read-only: true\n#| canvas: false\n#| snap: false\n#| context: output\n#| code-fold: true\n'+
   '#| fig-cap: "A plot: with a colon"\n#| html-autoexec: false\n#| pdf-fallback: true\n#| task: "Print 3."\n#| save: false\nprint(3)\n'
  ])
@@ -45,7 +46,11 @@ test('a misspelt cell option warns with the option it probably meant, and the re
  assert.match(r.log,/pyodide-interaktiv: total: `#\| read-onyl` is not a cell option \(did you mean `read-only`\?\) and is ignored\./);
  // An unlabelled cell is named by its first line; a name far from every option gets no suggestion, and warns once.
  assert.match(r.log,/pyodide-interaktiv: the cell that starts `print\(2\)`: `#\| speling-mistake` is not a cell option and is ignored\./);
- assert.equal(warnings(r.log),3,'one warning for each unknown option of a cell, none for the options a cell reads');
+ // A space before the colon is named, with the line as it should be.
+ assert.match(r.log,/pyodide-interaktiv: spaced: `#\| autorun :` has a space before the colon and is ignored: write `#\| autorun:`\./);
+ assert.match(r.log,/pyodide-interaktiv: spaced: `#\| autorn :` has a space before the colon and is ignored: write `#\| autorun:`\./);
+ assert.match(r.log,/pyodide-interaktiv: spaced: `#\| speling-mistake :` is not a cell option and is ignored\./);
+ assert.equal(warnings(r.log),4,'one warning for each unknown option of a cell, none for the options a cell reads');
 }));
 
 test('strict: true stops the render on a misspelt cell option and names it',{skip},()=>withProject({

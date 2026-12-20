@@ -64,7 +64,6 @@ Can be disabled via `feedback-hints: false`.
 | `label` | — | unique ID of the cell (`data-id` attribute) |
 | `classes` | — | additional CSS classes |
 | `fig-cap` | — | caption for plots |
-| `fig-width` / `fig-height` | `7` / `5` | plot size in inches |
 | `eval` / `echo` / `include` | — | as in Quarto: `eval: false` shows the code as Python source that never runs; `echo: false` makes an `output` cell, `include: false` a `setup` cell. Fall back to the document's `eval:`, `echo:` and `include:` when unset |
 | `task` / `feedback-context` / `feedback-policy` | — | for AI feedback: the assignment, the prose it may use, and the policy (see [Shared AI feedback](#shared-ai-feedback-integration-branch)) |
 | `save` / `local-storage` | — | `true` or `false`: keep this cell's code in the browser, or not, whatever the page's setting (see [Local-storage autosave](#local-storage-autosave-local-storage)) |
@@ -72,7 +71,9 @@ Can be disabled via `feedback-hints: false`.
 | `snap` | — | `false`: no snapping cursor on the cell's interactive plots |
 
 The cell also accepts Quarto's `warning`, `message`, `results`, `output`,
-`comment`, `dpi`, `out-width` and `out-height`; they change nothing.
+`comment`, `dpi`, `fig-width`, `fig-height`, `out-width` and `out-height`;
+they change nothing. A plot has the size the cell's code gives it, for
+example `plt.figure(figsize=(7, 5))`.
 
 Any other `#|` line is not read, so a misspelt option leaves the cell
 without it: `#| autorn: true` never runs the cell. The render warns about

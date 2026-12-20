@@ -1841,9 +1841,20 @@ local function warnAboutUnknownOptions(writtenKeys, cellOptions, cellCode)
   for _, key in ipairs(writtenKeys or {}) do
     if not KNOWN_CELL_OPTIONS[key] and not warned[key] then
       warned[key] = true
-      local suggestion = closestOption(key)
-      quarto.log.warning("pyodide-interaktiv: " .. name .. ": `#| " .. key .. "` is not a cell option"
-        .. (suggestion and (" (did you mean `" .. suggestion .. "`?)") or "") .. " and is ignored.")
+      -- `#| autorun : true` gives the key "autorun " with a space that the message
+      -- would not show: say so, and write the line as it should be.
+      local trimmed = key:match("^(.-)%s*$")
+      local suggestion = KNOWN_CELL_OPTIONS[trimmed] and trimmed or closestOption(trimmed)
+      if trimmed ~= key and suggestion then
+        quarto.log.warning("pyodide-interaktiv: " .. name .. ": `#| " .. key .. ":` has a space before the colon"
+          .. " and is ignored: write `#| " .. suggestion .. ":`.")
+      elseif trimmed ~= key then
+        quarto.log.warning("pyodide-interaktiv: " .. name .. ": `#| " .. key .. ":` is not a cell option"
+          .. " and is ignored.")
+      else
+        quarto.log.warning("pyodide-interaktiv: " .. name .. ": `#| " .. key .. "` is not a cell option"
+          .. (suggestion and (" (did you mean `" .. suggestion .. "`?)") or "") .. " and is ignored.")
+      end
     end
   end
 end
