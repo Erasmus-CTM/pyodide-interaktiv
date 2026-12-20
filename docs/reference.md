@@ -299,6 +299,11 @@ Running the plotting cell again replaces its previous views. After a
 worker restart, run the cell again to use the controls. If an interactive
 view cannot be created, the still image remains available.
 
+Keyboard focus stays where the student is when the controls appear, for
+example on **Run**; clicking into the plot gives it focus for Matplotlib's
+keyboard shortcuts. If Python restarts while focus is on the plot's
+controls, focus moves to the line that says to run the cell again.
+
 **Migration note (projects from 1.6/1.7 that pin `base-url`).** Earlier
 versions documented `base-url: https://cdn.jsdelivr.net/pyodide/v0.27.2/`.
 Such a project keeps building and keeps its interactive plots without

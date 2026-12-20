@@ -896,7 +896,14 @@ async function workerPlots(worker, container, pickles, options) {
     const note = document.createElement("p");
     note.setAttribute("role", "status");
     note.textContent = QP_L.plotRestart;
+    // Keyboard focus on a control of the plot would be lost with it: it moves
+    // to the note, and Tab goes on from there.
+    const hadFocus = figure.contains(document.activeElement);
     figure.replaceWith(...(png && !png.isConnected ? [png, note] : [note]));
+    if (hadFocus) {
+      note.tabIndex = -1;
+      note.focus({preventScroll: true});
+    }
   }
   window.addEventListener("qpyodide-runtime-restart", onRestart);
   function close() {
