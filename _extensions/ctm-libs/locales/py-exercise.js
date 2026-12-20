@@ -49,6 +49,9 @@ CTMLocales.add("py-exercise",
   "msgAssertionFailed": "Assertion failed",
   "msgTestError": "Error: {}",
   "msgSyntaxError": "Syntax error in tests: {}",
+  "msgCheckValue": "`{call}` should give {expected}, but gave {got}.",
+  "msgCheckNone": "`{call}` gave nothing. Is a `return` missing?",
+  "msgCheckShape": "`{call}` should give a result of size {expected}, but its size is {got}.",
   "noscript": "Please enable JavaScript to load the interactive exercise."
  },
  "de": {
@@ -98,6 +101,9 @@ CTMLocales.add("py-exercise",
   "msgAssertionFailed": "Assertion fehlgeschlagen",
   "msgTestError": "Fehler: {}",
   "msgSyntaxError": "Syntaxfehler in Tests: {}",
+  "msgCheckValue": "`{call}` sollte {expected} ergeben, ergab aber {got}.",
+  "msgCheckNone": "`{call}` hat nichts zurückgegeben. Fehlt ein `return`?",
+  "msgCheckShape": "`{call}` sollte ein Ergebnis der Größe {expected} ergeben, hat aber die Größe {got}.",
   "noscript": "Bitte JavaScript aktivieren, um die interaktive Aufgabe zu laden."
  },
  "nb": {
@@ -147,6 +153,9 @@ CTMLocales.add("py-exercise",
   "msgAssertionFailed": "Assertion feilet",
   "msgTestError": "Feil: {}",
   "msgSyntaxError": "Syntaksfeil i testene: {}",
+  "msgCheckValue": "`{call}` skulle gi {expected}, men ga {got}.",
+  "msgCheckNone": "`{call}` ga ingenting. Mangler det en `return`?",
+  "msgCheckShape": "`{call}` skulle gi et resultat med størrelse {expected}, men størrelsen er {got}.",
   "noscript": "Slå på JavaScript for å laste inn den interaktive oppgaven."
  }}
 /*END-JSON*/

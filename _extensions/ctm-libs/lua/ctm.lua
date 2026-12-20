@@ -2,7 +2,7 @@
 -- page's instance; every filter of the page (ctm-libs.lua, the components'
 -- ctm-bootstrap.lua, the standalone forwarder) gets the same one, because
 -- filters share Lua globals. Modules (settings, locale, deps, runtime,
--- feedback, policy, sections, source, ui, assets) load on first use: ctm.<module>.
+-- feedback, policy, sections, source, ui, assets, csp) load on first use: ctm.<module>.
 --
 -- Rules for the modules: paths only from this installation (ctm.path), never
 -- quarto.utils.resolve_path or relative dependency paths (both resolve against
@@ -110,13 +110,20 @@ if cached then
 end
 
 -- api: the interface level components require (ctm-bootstrap.lua checks it,
--- against its API or the component's opts.api). 2: the Python worker
+-- against its API or the component's opts.api). The table "Interface levels"
+-- in docs/api.md lists every level; its last row must be this value
+-- (tests/api-level.test.cjs). 2: the Python worker
 -- (CTMWorker, ctm.runtime.worker, ctm.runtime.indexURL), the pyodide settings
 -- section and settings.bool's digits option, the pyodide-interaktiv catalogue.
 -- 3: saved-answer registration, manifest, progress and shared copy.
 -- 4: the page's Python packages (ctm.python: components add their code, the page
 -- worker loads what it imports while the page starts).
-local ctm = {dir = dir, version = manifestVersion(dir), api = 4}
+-- 5: ctm.settings.declare (a component's own settings keys; the others warn),
+-- AIFeedback.errorText, CTMWorker.start's signal, CTMCheckersStack.blobURL,
+-- ctm.assets.origins, the math-exercise texts hintEulerE, hintMissingTimes
+-- and resForbiddenCall, and the py-exercise texts msgCheckValue, msgCheckNone
+-- and msgCheckShape.
+local ctm = {dir = dir, version = manifestVersion(dir), api = 5}
 ctm.fail = fail
 
 -- Absolute path of a file of this installation.
@@ -136,12 +143,13 @@ setmetatable(ctm, {__index = function(self, name)
 end})
 
 -- The passes of the ctm-libs filter (ctm-libs.lua and the standalone forwarder):
--- settings, callouts, the page's interface (reveals, the switch, embeds, tab
+-- settings (and the page's Content Security Policy, ctm-assessment: csp),
+-- callouts, the page's interface (reveals, the switch, embeds, tab
 -- links: lua/ui.lua), then AI feedback's preparation, which sees reveals as
 -- the <details> scopes they become.
 function ctm.filters()
   local filters = {
-    {Meta = function(meta) ctm.settings.load(meta); return ctm.assets.prepare(meta) end},
+    {Meta = function(meta) ctm.settings.load(meta); ctm.csp.use(); return ctm.assets.prepare(meta) end},
     {Callout = function(c) return ctm.feedback.markCallout(c) end},
   }
   for _, pass in ipairs(ctm.ui.passes()) do filters[#filters + 1] = pass end

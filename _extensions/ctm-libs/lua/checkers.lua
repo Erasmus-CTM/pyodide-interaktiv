@@ -128,6 +128,15 @@ return function(ctm)
   -- has its own wheel and script).
   -- A local build stops at part "stack" (ctm.assets.requireOnline), whatever
   -- the order of the page's filters.
+  -- The STACK engine's tag is a data block: its type is no JavaScript type,
+  -- so the browser neither downloads nor runs it, and the type names the
+  -- global and the wheel's SHA-256 (the type is the one attribute that
+  -- embed-resources keeps). runtime/checkers-loader.js (HTML dependency
+  -- ctm-checkers-loader, right after it) downloads the file once, checks it
+  -- and runs it from a blob: URL, which CTMCheckersStack.blobURL gives the
+  -- workers that load the engine again. A ctm-checkers without that SHA-256
+  -- in checkers.json gets a plain script tag, as before.
+  local PAYLOADS = {stack = "CTMCheckersStack"}
   function M.use(part)
     if part == "stack" then ctm.assets.requireOnline("stack") end
     local folder, manifest = installation()
@@ -135,8 +144,17 @@ return function(ctm)
       scripts = {pandoc.path.join({folder, manifest.script})}})
     if part ~= nil then
       local found = entry(manifest, folder, part)
+      local script = pandoc.path.join({folder, found.script})
+      local sha256 = type(found.sha256) == "string" and found.sha256:lower() or ""
+      local global = PAYLOADS[part]
+      if global and #sha256 == 64 and sha256:match("^%x+$") then
+        script = {path = script, attribs = {type = "application/x-ctm-payload;global=" .. global .. ";sha256=" .. sha256}}
+      end
       ctm.deps.html({name = NAME .. "-" .. tostring(part), version = tostring(found.dependency or manifest.version),
-        scripts = {pandoc.path.join({folder, found.script})}})
+        scripts = {script}})
+      if type(script) == "table" then
+        ctm.deps.html({name = "ctm-checkers-loader", scripts = {"runtime/checkers-loader.js"}})
+      end
     end
   end
 

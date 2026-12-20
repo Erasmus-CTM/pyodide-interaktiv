@@ -2,6 +2,8 @@
 
 ## Unreleased (2.0.0 with step 8)
 
+- The standalone installation ships ctm-libs `5972995` (written by `scripts/sync-ctm-libs.py`; `--check` passes). On a page with Python cells, a drag-and-drop question (a math-exercise `parsons` block or a STACK question) now loads; before, the code editor's module loader took the drag-and-drop library, and the question said that its input could not be loaded. AI feedback stays as written when a page's own script asks MathJax to typeset the whole page. **Fetch models** in the feedback settings reports a refused request in the page's language. The new `ctm-assessment: csp` setting of ctm-libs applies in CTM Assessment projects; a page built with this extension alone does not get the policy.
+
 - Cells can be written with the dot form `{.pyodide-python}`, which every Quarto version reads as a code block. The older `{pyodide-python}` keeps working. Both forms give the same cell, labels, saved work and notebook download, and a page may mix them. A block written ` ```pyodide-python ` (no braces) or `~~~{.pyodide-python}` is now also a cell. Give a cell's label and options as `#|` lines. An id on the fence line (`{.pyodide-python #name}`) is not the label, and an option written there (`task="…"`, `echo="false"`) is not read; the render warns about each. A `feedback-policy` on the fence line still selects the cell's feedback policy.
 
 - Notebook downloads include reference tables and printed code examples from the lesson.

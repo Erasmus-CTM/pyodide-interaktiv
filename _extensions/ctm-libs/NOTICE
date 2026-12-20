@@ -39,7 +39,10 @@ runtime/coi-serviceworker.js
 
 ui/vendor/sortable.min.js
   Upstream: SortableJS/Sortable, npm package sortablejs 1.15.6, file Sortable.min.js,
-  unmodified (scripts/vendor-sortable.cjs --check in the repository). Banner: "/*! Sortable 1.15.6 - MIT |
+  unchanged inside a wrapper that scripts/vendor-sortable.cjs adds in the repository: the
+  upstream banner line, a comment, and a function whose parameters, named define, module and
+  exports, keep a page's AMD loader away from Sortable's UMD header (--check fails when the
+  file differs). Banner: "/*! Sortable 1.15.6 - MIT |
   git://github.com/SortableJS/Sortable.git */".
   Copyright: "Copyright (c) 2019 All contributors to Sortable".
   Licence: MIT; full text in ui/vendor/sortable.LICENSE.

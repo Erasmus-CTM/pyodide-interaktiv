@@ -8,6 +8,7 @@
 --   ctm.settings.get(section, key, opts)             value, origin, section
 --   ctm.settings.string / bool / number / choice / list (typed; see below)
 --   ctm.settings.policies()                          {json = ..., names = {[name] = true}}
+--   ctm.settings.declare(section, keys)              a component's own keys; the others warn
 --
 -- opts.shared: fall back to ctm-assessment.<key> (stop-after, lang); a
 -- component's own spelling wins at any level. opts.default: value when unset.
@@ -271,6 +272,53 @@ return function(ctm)
       for _, name in ipairs(current.policyNames or {}) do current.names[name] = true end
     end
     return {json = current.policies or EMPTY_POLICIES, names = current.names}
+  end
+
+  -- The keys every component section takes besides its own (read-settings.ts: SHARED_KEYS).
+  local SHARED_KEYS = {"stop-after", "lang", "save"}
+  -- The sections whose unknown keys read-settings.ts reports itself.
+  local CHECKED = {["ai-feedback"] = true, ["ctm-assessment"] = true, ["math-exercise"] = true}
+  local reported = {}
+
+  -- ctm.settings.declare(section, keys): the component that owns `section` (py-exercise, stack or
+  -- pyodide) names the keys it reads there, besides the shared ones. Every other key written under that
+  -- section, at any level, warns once that it is ignored, so a misspelt option stops a strict build.
+  -- Nothing is checked in a section whose component declares nothing. Returns the unknown keys, sorted.
+  function M.declare(section, keys)
+    local allowed = not CHECKED[section]
+    if allowed then
+      allowed = false
+      for _, name in ipairs(M.SECTIONS) do if name == section then allowed = true end end
+    end
+    if not allowed then
+      ctm.fail("ctm-libs: ctm.settings.declare takes the section py-exercise, stack or pyodide (found "
+        .. tostring(section) .. "); ctm-libs checks the keys of ai-feedback, ctm-assessment and math-exercise itself.")
+    end
+    if type(keys) ~= "table" then
+      ctm.fail("ctm-libs: ctm.settings.declare(\"" .. section .. "\", keys) needs a list of key names.")
+    end
+    local known, isKnown = {}, {}
+    for _, list in ipairs({SHARED_KEYS, keys}) do
+      for _, key in ipairs(list) do
+        key = tostring(key)
+        if not isKnown[key] then isKnown[key] = true; known[#known + 1] = key end
+      end
+    end
+    local written = read().keys
+    written = type(written) == "table" and written[section] or nil
+    local names = {}
+    for key in pairs(type(written) == "table" and written or {}) do
+      if not isKnown[key] then names[#names + 1] = key end
+    end
+    table.sort(names)
+    for _, key in ipairs(names) do
+      if not reported[section .. "\0" .. key] then
+        reported[section .. "\0" .. key] = true
+        quarto.log.warning(section .. ": unknown option " .. key .. " (" .. tostring(written[key])
+          .. ") is ignored. Known options: " .. table.concat(known, ", ") .. ".")
+      end
+    end
+    return names
   end
 
   return M
