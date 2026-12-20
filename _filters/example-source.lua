@@ -38,7 +38,7 @@ local function fenceOpening(el)
   local args={}
   if el.identifier~='' then table.insert(args,'#'..el.identifier) end
   for _,class in ipairs(el.classes) do table.insert(args,'.'..class) end
-  for key,value in pairs(el.attributes) do table.insert(args,key..'="'..tostring(value):gsub('"','\\"')..'"') end
+  for key,value in pairs(el.attributes) do table.insert(args,key..'="'..tostring(value):gsub('\\','\\\\'):gsub('"','\\"')..'"') end
   return '{'..table.concat(args,' ')..'}'
 end
 local function code(el)

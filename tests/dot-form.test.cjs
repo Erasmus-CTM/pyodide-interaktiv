@@ -56,10 +56,11 @@ test('dot form, older form and a mix give identical cells, labels, storage ids a
 
 // With feedback on, the whole page is the same in every form, including an unlabelled cell
 // (its storage id comes from its source) and the feedback context and policy of each cell.
+// The prose gives every cell a feedback context, so a form that lost it would differ.
 test('with feedback on, the three forms render the same page, unlabelled cells included',{skip},()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qpy-dot-form-feedback-'));
  const withUnlabelled=[...cells,'#| task: "Print half of the scale."\n#| feedback-policy: brief\nprint(scale / 2)\n'];
- const make=forms=>'---\ntitle: forms\n---\n\n'+withUnlabelled.map((body,i)=>fence+forms[i]+'\n'+body+fence+'\n').join('\n');
+ const make=forms=>'---\ntitle: forms\n---\n\nA rod is heated at one end, and the cells below scale its readings.\n\n'+withUnlabelled.map((body,i)=>fence+forms[i]+'\n'+body+fence+'\n').join('\n');
  const feedbackPages={
   bare:make(withUnlabelled.map(()=>'{pyodide-python}')),
   dotted:make(withUnlabelled.map(()=>'{.pyodide-python}')),
@@ -78,8 +79,45 @@ test('with feedback on, the three forms render the same page, unlabelled cells i
   const bare=html('bare');
   const unlabelled=details(bare).find(cell=>!cell.options.label);
   assert.match(String(unlabelled&&unlabelled.options['ctm-store-id']),/^cell:/,'an unlabelled cell is keyed by its source');
-  assert.match(bare,/brief/,'the page carries the cell\'s feedback policy');
+  assert.equal(unlabelled.options.policySelection&&unlabelled.options.policySelection.name,'brief','the unlabelled cell keeps its feedback policy');
+  assert.match(String(unlabelled.options.feedbackContext&&unlabelled.options.feedbackContext.text||unlabelled.options.feedbackContext),/rod is heated/,'the cell carries the page prose as feedback context');
+  assert.doesNotMatch(render.stderr||'',/fence line/,'ordinary cells do not warn');
   assert.equal(html('dotted'),bare,'the dot form renders the same page');
   assert.equal(html('mixed'),bare,'a mixed page renders the same page');
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+// The cell reads its label and options only from `#|` lines, so an id or a cell option written
+// on the fence line warns, with advice that fits the cell. The source panel of the example
+// pages shows the fence line as written, so it parses back to the same attributes.
+test('an id or a cell option on the fence line warns, and the source panel shows the fence',{skip},()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qpy-dot-form-warn-'));
+ try{
+  for(const name of ['pyodide-interaktiv','ctm-libs','ai-feedback'])fs.cpSync(
+   name==='ctm-libs'&&process.env.CTM_LIBS_EXTENSION?process.env.CTM_LIBS_EXTENSION:path.join(repo,'_extensions',name),
+   path.join(dir,'_extensions',name),{recursive:true});
+  fs.cpSync(path.join(repo,'_filters'),path.join(dir,'_filters'),{recursive:true});
+  fs.writeFileSync(path.join(dir,'_quarto.yml'),'project:\n  type: default\n  render: [page.qmd]\nfilters: [_filters/example-source.lua, pyodide-interaktiv]\nexecute:\n  enabled: false\nai-feedback:\n  enabled: false\npyodide:\n  feedback: false\n');
+  const block=(opening,body)=>fence+opening+'\n'+body+fence+'\n';
+  fs.writeFileSync(path.join(dir,'page.qmd'),'---\ntitle: fence lines\n---\n\n'+[
+   block('{.pyodide-python #labelled-id}','#| label: with-label\nprint(1)\n'),
+   block('{.pyodide-python #only-id}','print(2)\n'),
+   block('{.pyodide-python task="Do it" echo="false"}','#| label: with-options\nprint(3)\n'),
+   block('{.pyodide-python note="C:\\\\temp"}','#| label: plain\nprint(4)\n')
+  ].join('\n'));
+  const render=spawnSync(quarto,['render'],{cwd:dir,encoding:'utf8',timeout:240000});
+  assert.equal(render.status,0,(render.stdout||'')+(render.stderr||'')+String(render.error||''));
+  const log=render.stderr||'';
+  assert.match(log,/the id #labelled-id on a cell's fence line is not its label\. The cell's label is `with-label`: remove the id/);
+  assert.match(log,/the id #only-id on a cell's fence line is not its label\. Write `#\| label: only-id`/);
+  assert.match(log,/the option echo="false" on a cell's fence line is not read/);
+  assert.match(log,/the option task="Do it" on a cell's fence line is not read/);
+  assert.equal((log.match(/on a cell's fence line/g)||[]).length,4,'one warning for each id and option, none for the other attributes');
+  const html=fs.readFileSync(path.join(dir,'page.html'),'utf8'),doc=new JSDOM(html).window.document;
+  const panels=[...doc.querySelectorAll('details.math-example-source code')].map(e=>e.textContent.split('\n')[0]);
+  assert.ok(panels.includes(fence+'{#labelled-id .pyodide-python}'),panels.join(' | '));
+  assert.ok(panels.includes(fence+'{.pyodide-python note="C:\\\\temp"}'),panels.join(' | '));
+  assert.deepEqual(details(html).map(cell=>cell.options.label),['with-label','','with-options','plain']);
+  doc.defaultView.close();
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
