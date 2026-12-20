@@ -175,8 +175,10 @@ plt.show()
 
 The marker takes the same options as the [cell options
 table](#cell-options-) (`autorun`, `read-only`, `code-fold`, ...) and is
-stripped from the shown source everywhere; `#| label:`/`#| fig-cap:` stay
-Quarto's own. PDF/docx/etc. keep Quarto's real, engine-produced figure
+stripped from the shown source everywhere. Unlike a `#|` line, a misspelt
+option in the marker (`# pyodide: autorn`) is not reported: the cell is
+built without it and the render says nothing. The `#| label:`/`#| fig-cap:`
+lines stay Quarto's own. PDF/docx/etc. keep Quarto's real, engine-produced figure
 untouched — only the marker line disappears. HTML swaps the computed
 output for the interactive editor but keeps Quarto's figure float, caption,
 and crossref anchor around it, so `@fig-parabola` from another page still
