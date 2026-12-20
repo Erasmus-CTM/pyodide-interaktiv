@@ -65,6 +65,26 @@ Can be disabled via `feedback-hints: false`.
 | `classes` | — | additional CSS classes |
 | `fig-cap` | — | caption for plots |
 | `fig-width` / `fig-height` | `7` / `5` | plot size in inches |
+| `eval` / `echo` / `include` | — | as in Quarto: `eval: false` shows the code as Python source that never runs; `echo: false` makes an `output` cell, `include: false` a `setup` cell. Fall back to the document's `eval:`, `echo:` and `include:` when unset |
+| `task` / `feedback-context` / `feedback-policy` | — | for AI feedback: the assignment, the prose it may use, and the policy (see [Shared AI feedback](#shared-ai-feedback-integration-branch)) |
+| `save` / `local-storage` | — | `true` or `false`: keep this cell's code in the browser, or not, whatever the page's setting (see [Local-storage autosave](#local-storage-autosave-local-storage)) |
+| `canvas` | — | `false`: keep the cell's plots as images, without the interactive toolbar |
+| `snap` | — | `false`: no snapping cursor on the cell's interactive plots |
+
+The cell also accepts Quarto's `warning`, `message`, `results`, `output`,
+`comment`, `dpi`, `out-width` and `out-height`; they change nothing.
+
+Any other `#|` line is not read, so a misspelt option leaves the cell
+without it: `#| autorn: true` never runs the cell. The render warns about
+each such line, with the option it probably meant:
+
+```
+pyodide-interaktiv: total: `#| autorn` is not a cell option (did you mean `autorun`?) and is ignored.
+```
+
+A cell without a label is named by its first line of code. With
+`ctm-assessment: strict: true` (a CTM Assessment project) the warning stops
+the render.
 
 ---
 
@@ -102,7 +122,13 @@ the project's). The on/off options (`show-startup-message`, `feedback`,
 `1` or `0` (`preload-packages` also takes `auto`); any other value warns once and uses the default (before, a
 value such as `feedback: yes` broke the page's script). A key that looks
 like a credential (`api-key`, `token`, `secret`, …) stops the render:
-Quarto metadata is published with the site. PDF, docx and the other
+Quarto metadata is published with the site. Any key that is not listed
+above, nor `stop-after`, `save`, `output-mode`, `home-dir`, `local-storage`,
+`local-storage-epoch` or `docx-autoexec`, warns that it is ignored, naming
+the file it is in and the known keys (`pyodide: unknown option feedbak
+(_quarto.yml) is ignored. Known options: ...`); with
+`ctm-assessment: strict: true` the warning stops the render. This needs
+ctm-libs interface level 5, which the standalone installation ships. PDF, docx and the other
 formats read the options as before (`pdf-fallback: python`, `1`, `0`).
 `base-url` and `build-variant` pin a project's own Pyodide; without them the
 page uses the version of ctm-libs (the one the other CTM components grade
