@@ -105,7 +105,7 @@ test('a credential-like key under pyodide: stops the render', { skip }, () => wi
   assert.match(r.stderr, /pyodide: api-key in _quarto\.yml looks like a credential/);
 }));
 
-test('home-dir is escaped for its JavaScript string (M8)', { skip }, () => withProject({
+test('home-dir is escaped for its JavaScript string', { skip }, () => withProject({
   '_quarto.yml': yml(['page.qmd']),
   'page.qmd': '---\ntitle: t\npyodide:\n  home-dir: \'/home/a"b\\\\c\'\n---\n' + CELL,
 }, dir => {
@@ -114,7 +114,7 @@ test('home-dir is escaped for its JavaScript string (M8)', { skip }, () => withP
   assert.equal(settings(dir, 'page.qmd').qpyodideCustomizedPyodideOptions.env.HOME, '/home/a"b\\\\c');
 }));
 
-test('a page without Pyodide cells or activities gets nothing of pyodide-interaktiv (E14)', { skip }, () => withProject({
+test('a page without Pyodide cells or activities gets nothing of pyodide-interaktiv', { skip }, () => withProject({
   '_quarto.yml': yml(['plain.qmd'], 'pyodide:\n  feedback: true\n'),
   'plain.qmd': '---\ntitle: t\n---\n\nNo cells here.\n',
 }, dir => {
