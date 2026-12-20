@@ -6,6 +6,12 @@ Put an editable Python experiment beside your explanation in Quarto. Students ch
 
 ## Try it, then make it yours
 
+To use these examples in your own project, install the notebook from the release branch.
+
+```sh
+quarto add Erasmus-CTM/pyodide-interaktiv@release/1.10
+```
+
 Choose the **Pyodide** tab.
 
 Try completing the running total, then ask students to predict what happens when they change the list. Feedback can help them reason about their draft while they keep control of the experiment.
