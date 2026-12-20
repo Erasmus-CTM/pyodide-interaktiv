@@ -63,7 +63,9 @@ NOTICE (_extensions/ctm-libs/NOTICE), the AGPL text (_extensions/ctm-libs/LICENS
 and next to the vendored files), which list and carry what the generated copy contains
 from other projects: coi-serviceworker.js (MIT, "Copyright (c) 2021 Guido Zuidhof"; in this
 repository the file first came with 8eb2116 as _extensions/pyodide-interaktiv/coi-serviceworker.js,
-no upstream commit is recorded), Sortable.js 1.15.6 (MIT), the packages bundled in
+no upstream commit is recorded), Sortable.js 1.15.6 (MIT; ui/vendor/sortable.min.js, unchanged
+inside a wrapper that ctm-libs' scripts/vendor-sortable.cjs adds, so that a page's AMD loader
+does not take it), the packages bundled in
 feedback/anthropic-sdk.js (@anthropic-ai/sdk and its own copy of qs, with the SDK's MIT
 licence text, the vendored partial-json-parser, the code modified from host-environment, @opentelemetry/api, standardwebhooks, @stablelib/base64, fast-sha256) and the npm packages that assets.json names. Because
 the extension folders are copies, the NOTICE and the texts are shipped to everyone who

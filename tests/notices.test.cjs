@@ -62,3 +62,14 @@ test('the AGPL text, the NOTICE and the upstream exception are inside _extension
   const root = squash(read('NOTICE'));
   assert.ok(root.includes('_extensions/pyodide-interaktiv/NOTICE') && root.includes('_extensions/ctm-libs/NOTICE'));
 });
+
+test('both NOTICEs describe the vendored Sortable.js in the same way: unchanged inside a wrapper, not unmodified', () => {
+  const wrapper = 'unchanged inside a wrapper that';
+  const entry = notice => (notice.match(/Sortable\.js 1\.15\.6[^)]*\)|ui\/vendor\/sortable\.min\.js .*?Licence:/) || [''])[0];
+  const libs = entry(squash(read('_extensions/ctm-libs/NOTICE')));
+  const own = entry(squash(read(OWN + 'NOTICE')));
+  assert.ok(libs.includes(wrapper) && libs.includes('scripts/vendor-sortable.cjs'), 'ctm-libs NOTICE: ' + libs);
+  assert.ok(own.includes(wrapper) && own.includes('scripts/vendor-sortable.cjs'), OWN + 'NOTICE: ' + own);
+  for (const text of [libs, own]) assert.ok(!/unmodified/i.test(text), text);
+  assert.ok(read('_extensions/ctm-libs/ui/vendor/sortable.min.js').includes('/*! Sortable 1.15.6 - MIT'), 'the upstream banner is kept');
+});
