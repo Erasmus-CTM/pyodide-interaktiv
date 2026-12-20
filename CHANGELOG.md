@@ -2,7 +2,17 @@
 
 ## Unreleased (2.0.0 with step 8)
 
-- Cells can be written with the dot form `{.pyodide-python}`, which every Quarto version reads as a code block. The older `{pyodide-python}` keeps working. Both forms give the same cell, labels, saved work and notebook download, and a page may mix them. A block written ` ```pyodide-python ` (no braces) or `~~~{.pyodide-python}` is now also a cell. Give a cell's label and options as `#|` lines. An id on the fence line (`{.pyodide-python #name}`) is not the label, and an option written there (`task="…"`, `echo="false"`) is not read; the render warns about each. A `feedback-policy` on the fence line still selects the cell's feedback policy.
+- Keyboard focus stays on **Run**, or wherever the student is, when a plot's interactive controls appear. Before, the new plot could take the focus a moment later, also after a cell was run again. Clicking into a plot still gives it focus for Matplotlib's keyboard shortcuts. If Python restarts while focus is on a plot's controls, focus moves to the line that says to run the cell again instead of being lost. `tests/browser/plot-focus.mjs` checks this in a real browser with the shipped plot code (CI job `html-output-browser`, in Chromium, Firefox and WebKit). `NOTICE` names the change to the Matplotlib client.
+
+- **Cells from a file included with a leading slash** (a test, no behaviour change). `tests/slash-include.test.cjs` renders `{{< include /shared/cells.qmd >}}` from a page in a subfolder of a project, where the path starts at the project's folder, and from a single file rendered on its own, where it starts at the page's folder. In both, the included cells are cells of the page in reading order, their imports are on the page's package list, and a label that the include brings twice is reported with the name of the page that includes it.
+
+- A misspelt cell option, such as `#| autorn: true` or `#| read-onyl: true`, now warns with the option it probably meant: ``pyodide-interaktiv: total: `#| autorn` is not a cell option (did you mean `autorun`?) and is ignored.`` Before, the cell was built without the option and the render said nothing. A space before the colon, as in `#| autorun : true`, also leaves the option unread; the warning says to remove the space. Option names are lower case; the warning for `#| AUTORUN: true` suggests `autorun`. A cell without a label is named by its first line of code. A misspelt key under `pyodide:`, such as `feedbak: true`, warns too, with its file and the known keys. In a CTM Assessment project with `ctm-assessment: strict: true` either warning stops the render. The cell options table in `docs/reference.md` now lists every option a cell reads, `canvas` and `snap` included. The table gave `fig-width` and `fig-height` as the plot size, which they never set; it now lists them with the options a cell accepts without effect. A misspelt option in the `# pyodide:` marker of a `{python}` cell is not reported yet; the reference says so. Test: `tests/cell-options.test.cjs`.
+
+- When the installed ctm-libs is too old for the shared Python worker, the render stops with "pyodide-interaktiv needs the shared page worker of CTM Assessment" and names both ways to update, as the other such messages do: CTM Assessment, or the standalone extension.
+
+- The standalone installation ships ctm-libs `5972995` (written by `scripts/sync-ctm-libs.py`; `--check` passes). AI feedback stays as written when a page's own script asks MathJax to typeset the whole page. **Fetch models** in the feedback settings reports a refused request in the page's language. The new `ctm-assessment: csp` setting of ctm-libs applies in CTM Assessment projects; a page built with this extension alone does not get the policy, unless the project still lists the old `ai-feedback` filter, which runs ctm-libs' own filter and so writes the policy too. Sortable.js, the drag-and-drop library, is unchanged inside the wrapper that ctm-libs now adds, and `_extensions/pyodide-interaktiv/NOTICE` says so in the words of ctm-libs' own `NOTICE` (`tests/notices.test.cjs` keeps the two in step). The wrapper matters on CTM Assessment pages only: there, a page with Python cells and a math-exercise `parsons` block, or a STACK question with a drag-and-drop (Parsons) input, said that the question's input could not be loaded, because the code editor's module loader took the drag-and-drop library. Those questions need CTM Assessment, which uses its own copy of ctm-libs, so they load once CTM Assessment pins this revision; a page built with this extension alone has no such questions.
+
+- Cells can be written with the dot form `{.pyodide-python}`, which every Quarto version reads as a code block. The older `{pyodide-python}` keeps working. Both forms give the same cell, labels, saved work and notebook download, and a page may mix them. A block written ` ```pyodide-python ` (no braces) or `~~~{.pyodide-python}` is now also a cell. Give a cell's label and options as `#|` lines. An id on the fence line (`{.pyodide-python #name}`) is not the label, and an option written there (`task="…"`, `echo="false"`, `html-autoexec="true"`) is not read; the render warns about each (`tests/dot-form.test.cjs`). A `feedback-policy` on the fence line still selects the cell's feedback policy.
 
 - Notebook downloads include reference tables and printed code examples from the lesson.
 
@@ -77,7 +87,7 @@
 - The shipped ctm-libs is ctm-libs `eca2fa9` (the page's package list with groups and late packages, the guard that puts back what
   normal work changes, and the per-tab AI-feedback default); the copy is generated by `scripts/sync-ctm-libs.py`, so it also carries the earlier ctm-libs changes
   between the old record and that commit.
-- **A cell's HTML output runs in a sandboxed frame** (audit part 2, F13). `qpyodideRenderHtmlOutput` no longer assigns
+- **A cell's HTML output runs in a sandboxed frame.** `qpyodideRenderHtmlOutput` no longer assigns
   the HTML to the page with `innerHTML` and re-creates its `<script>` tags, which ran learner or author script as
   page script (it could read `localStorage`, including the AI-feedback key, and rewrite other components' saved
   answers and results). The HTML, scripts included, now goes into `<iframe sandbox="allow-scripts">` (no
@@ -150,7 +160,7 @@ whole install.
   stale 0.8.1 folder stops with "remove ai-feedback from filters: and delete
   the old folder".
 - **`pyodide:` options combine key by key** on HTML pages: a page's own
-  `pyodide:` map no longer drops the project's keys (F-79). Keys, defaults and
+  `pyodide:` map no longer drops the project's keys. Keys, defaults and
   meanings are unchanged (`1` and `0` included); a value that broke the page's
   script (`feedback: yes`) now warns and uses the default; a credential-like
   key stops the render. PDF, docx and the other formats read them as before.

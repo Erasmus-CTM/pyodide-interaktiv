@@ -105,6 +105,28 @@ return function(ctm)
     end
     return config
   end
+  -- The origin (scheme://host[:port]) of an absolute http(s) URL; nil for a
+  -- path on the site or anything else.
+  function M.origin(url)
+    if type(url) ~= "string" then return nil end
+    local origin = url:match("^(https?://[%w.-]+)[/?#]") or url:match("^(https?://[%w.-]+:%d+)[/?#]")
+      or url:match("^(https?://[%w.-]+)$") or url:match("^(https?://[%w.-]+:%d+)$")
+    return origin and origin:lower() or nil
+  end
+  -- The origins outside the site that the selected assets load from (sorted;
+  -- none with assets: local). ctm.csp lists them in the page's policy.
+  function M.origins()
+    local list, seen = {}, {}
+    for _, base in pairs(setup().bases) do
+      local origin = M.origin(base)
+      if origin and not seen[origin] then
+        seen[origin] = true
+        list[#list + 1] = origin
+      end
+    end
+    table.sort(list)
+    return list
+  end
   function M.url(name, path)
     local base = setup().bases[name]
     if not base then ctm.fail("ctm-libs: unknown asset " .. tostring(name)) end

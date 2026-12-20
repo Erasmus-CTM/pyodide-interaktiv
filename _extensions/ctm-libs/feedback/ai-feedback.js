@@ -60,10 +60,18 @@
     return Object.assign({}, ...chain.slice().reverse().map(language => locale[language] || {}));
   }
   function node(tag, text, className) { const el = document.createElement(tag); if (text !== undefined) el.textContent = text; if (className) el.className = className; return el; }
+  // Model replies, error messages and notes are never MathJax input: KaTeX (trust: false) typesets the
+  // reply's maths, or the TeX stays readable text. MathJax skips elements with these classes
+  // (tex2jax_ignore up to MathJax 3.0, mathjax_ignore from 3.1), so a page-wide pass that an author's
+  // script starts later cannot turn a reply's \href{javascript:...} into a link.
+  const NO_MATHJAX = 'tex2jax_ignore mathjax_ignore';
   // The learner's text of a failed request: the catalogue's for the codes it
   // names, else the error's own message.
   const ERROR_TEXT = {ABORTED: 'cancelled', TIMEOUT: 'timedOut', STREAM_INCOMPLETE: 'incomplete', OUTPUT_LIMIT: 'tooLong'};
   function errorText(error, L) { return L[ERROR_TEXT[error?.code]] || error?.message || String(error); }
+  // AIFeedback.errorText(error, language): the same text for components that call a client
+  // themselves, in the language given (a tag such as 'nb' or 'de-CH') or else the page's.
+  function localizedError(error, language) { return errorText(error, lang(language)); }
   function button(text) { const el = node('button', text, 'ai-feedback-button'); el.type = 'button'; return el; }
   function store(kind) { try { return root[kind === 'local' ? 'localStorage' : 'sessionStorage']; } catch { return null; } }
   // Only this module reads the browser's credential. A public settings snapshot
@@ -372,6 +380,14 @@
       return source.apiKey;
     }
     const models = button(L.models);
+    // A settings problem shows its own message, which is already translated, and a code with a
+    // catalogue text shows that text. Any other failure shows the translated "could not fetch"
+    // text, with the provider's status code when there is one.
+    function modelsError(e) {
+      if (!(e instanceof F.FeedbackError)) return L.modelsFailed;
+      if (e.code === 'CONFIGURATION' || ERROR_TEXT[e.code]) return errorText(e, L);
+      return L.modelsFailed + (e.code === 'HTTP' ? ' (' + e.message + ')' : '');
+    }
     models.onclick = async () => {
       models.disabled = true; message.textContent = '';
       const base = endpoint(url.value), request = edit;
@@ -405,7 +421,7 @@
         for (const c of modelCombos) c.setItems(list);
         message.textContent = L.modelsLoaded.replace('{n}', available.length);
       } catch (e) {
-        if (request === edit) message.textContent = e instanceof F.FeedbackError ? e.message : L.modelsFailed;
+        if (request === edit) message.textContent = modelsError(e);
       } finally { models.disabled = false; }
     };
     function persist(cfg) {
@@ -460,6 +476,8 @@
   function attach(options) {
     const { button: trigger, output, getRequest } = options;
     const L = lang(options.uiLanguage);
+    // The panel also shows error messages and the learner's correction note.
+    output.classList.add(...NO_MATHJAX.split(' '));
     let controller, disposed = false, quietCancellation = false;
     let count = 0;
     const counterKey = options.id ? 'ai-feedback-hints-v2|' + location.pathname + '|' + options.id : null;
@@ -562,7 +580,7 @@
           if (controller.signal.aborted || disposed || revision !== currentRevision) throw new F.FeedbackError('ABORTED', L.cancelled);
           if (signature(after) !== originalFeedback.signature) { status.textContent = L.stale; return; }
           // Prepare the replacement separately: errors and cancellation keep the old feedback.
-          const body = node('div', undefined, 'ai-feedback-body'); body.innerHTML = F.renderMarkdown(reply.text);
+          const body = node('div', undefined, 'ai-feedback-body ' + NO_MATHJAX); body.innerHTML = F.renderMarkdown(reply.text);
           output.append(body); body.hidden = true;
           try { await F.typesetFeedback(body); }
           catch (error) { console.warn('ai-feedback: math typesetting unavailable; keeping readable TeX.', error); }
@@ -630,7 +648,7 @@
           }
           const copy = button(L.copy); copy.onclick = async () => { try { await navigator.clipboard.writeText(reply.text); copy.textContent = L.copied; } catch { pre.setAttribute('tabindex', '0'); pre.focus(); } }; output.append(copy);
         } else {
-          const body = node('div', undefined, 'ai-feedback-body');
+          const body = node('div', undefined, 'ai-feedback-body ' + NO_MATHJAX);
           body.innerHTML = F.renderMarkdown(reply.text); output.append(body);
           try { await F.typesetFeedback(body); }
           catch (error) { console.warn('ai-feedback: math typesetting unavailable; keeping readable TeX.', error); }
@@ -703,7 +721,7 @@
       const clear = button(L.clear); clear.onclick = resetImages;
       el.append(imageLabel, node('p', L.imageNote, 'ai-feedback-notice'), preview, clear);
     }
-    const trigger = button(L.button); const output = node('div', undefined, 'ai-feedback-output'); output.setAttribute('aria-live', 'polite');
+    const trigger = button(L.button); const output = node('div', undefined, 'ai-feedback-output ' + NO_MATHJAX); output.setAttribute('aria-live', 'polite');
     el.append(trigger, settingsButton(data.uiLanguage), output);
     handle = attach({ integration: 'plain-text', corrections: data.corrections, onCorrectionAvailable: lockOriginalResponse, onReset: unlockOriginalResponse, contextRefs: () => data.contextMode === 'none' ? '' : data.contextRefs, policySelection: data.policySelection, id: data.id, button: trigger, output, uiLanguage: data.uiLanguage, getRequest: async () => {
       if (loadingImages) await loadingImages;
@@ -759,6 +777,6 @@
     renderPolicySummaries();
   }
 
-  Object.assign(F, { configKey, capabilityKey, loadAnthropic, attach, openSettings, settingsButton, buildSettings, loadConfig, saveConfig, getClient, getGenerationClient, initActivity, initialize, renderPolicySummaries, locales: locale });
+  Object.assign(F, { configKey, capabilityKey, errorText: localizedError, loadAnthropic, attach, openSettings, settingsButton, buildSettings, loadConfig, saveConfig, getClient, getGenerationClient, initActivity, initialize, renderPolicySummaries, locales: locale });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize); else initialize();
 })(globalThis);

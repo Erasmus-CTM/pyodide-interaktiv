@@ -64,7 +64,29 @@ Can be disabled via `feedback-hints: false`.
 | `label` | — | unique ID of the cell (`data-id` attribute) |
 | `classes` | — | additional CSS classes |
 | `fig-cap` | — | caption for plots |
-| `fig-width` / `fig-height` | `7` / `5` | plot size in inches |
+| `eval` / `echo` / `include` | — | as in Quarto: `eval: false` shows the code as Python source that never runs; `echo: false` makes an `output` cell, `include: false` a `setup` cell. Fall back to the document's `eval:`, `echo:` and `include:` when unset |
+| `task` / `feedback-context` / `feedback-policy` | — | for AI feedback: the assignment, the prose it may use, and the policy (see [Shared AI feedback](#shared-ai-feedback-integration-branch)) |
+| `save` / `local-storage` | — | `true` or `false`: keep this cell's code in the browser, or not, whatever the page's setting (see [Local-storage autosave](#local-storage-autosave-local-storage)) |
+| `canvas` | — | `false`: keep the cell's plots as images, without the interactive toolbar |
+| `snap` | — | `false`: no snapping cursor on the cell's interactive plots |
+
+The cell also accepts Quarto's `warning`, `message`, `results`, `output`,
+`comment`, `dpi`, `fig-width`, `fig-height`, `out-width` and `out-height`;
+they change nothing. A plot has the size the cell's code gives it, for
+example `plt.figure(figsize=(7, 5))`.
+
+Any other `#|` line is not read, so a misspelt option leaves the cell
+without it: `#| autorn: true` never runs the cell. The render warns about
+each such line, with the option it probably meant:
+
+```
+pyodide-interaktiv: total: `#| autorn` is not a cell option (did you mean `autorun`?) and is ignored.
+```
+
+Option names are lower case: `#| AUTORUN: true` is not read either, and its
+warning suggests `autorun`. A cell without a label is named by its first
+line of code. With `ctm-assessment: strict: true` (a CTM Assessment project)
+the warning stops the render.
 
 ---
 
@@ -102,7 +124,13 @@ the project's). The on/off options (`show-startup-message`, `feedback`,
 `1` or `0` (`preload-packages` also takes `auto`); any other value warns once and uses the default (before, a
 value such as `feedback: yes` broke the page's script). A key that looks
 like a credential (`api-key`, `token`, `secret`, …) stops the render:
-Quarto metadata is published with the site. PDF, docx and the other
+Quarto metadata is published with the site. Any key that is not listed
+above, nor `stop-after`, `save`, `output-mode`, `home-dir`, `local-storage`,
+`local-storage-epoch` or `docx-autoexec`, warns that it is ignored, naming
+the file it is in and the known keys (`pyodide: unknown option feedbak
+(_quarto.yml) is ignored. Known options: ...`); with
+`ctm-assessment: strict: true` the warning stops the render. This needs
+ctm-libs interface level 5, which the standalone installation ships. PDF, docx and the other
 formats read the options as before (`pdf-fallback: python`, `1`, `0`).
 `base-url` and `build-variant` pin a project's own Pyodide; without them the
 page uses the version of ctm-libs (the one the other CTM components grade
@@ -147,8 +175,10 @@ plt.show()
 
 The marker takes the same options as the [cell options
 table](#cell-options-) (`autorun`, `read-only`, `code-fold`, ...) and is
-stripped from the shown source everywhere; `#| label:`/`#| fig-cap:` stay
-Quarto's own. PDF/docx/etc. keep Quarto's real, engine-produced figure
+stripped from the shown source everywhere. Unlike a `#|` line, a misspelt
+option in the marker (`# pyodide: autorn`) is not reported: the cell is
+built without it and the render says nothing. The `#| label:`/`#| fig-cap:`
+lines stay Quarto's own. PDF/docx/etc. keep Quarto's real, engine-produced figure
 untouched — only the marker line disappears. HTML swaps the computed
 output for the interactive editor but keeps Quarto's figure float, caption,
 and crossref anchor around it, so `@fig-parabola` from another page still
@@ -272,6 +302,11 @@ If another cell is running, plot controls wait for that cell to finish.
 Running the plotting cell again replaces its previous views. After a
 worker restart, run the cell again to use the controls. If an interactive
 view cannot be created, the still image remains available.
+
+Keyboard focus stays where the student is when the controls appear, for
+example on **Run**; clicking into the plot gives it focus for Matplotlib's
+keyboard shortcuts. If Python restarts while focus is on the plot's
+controls, focus moves to the line that says to run the cell again.
 
 **Migration note (projects from 1.6/1.7 that pin `base-url`).** Earlier
 versions documented `base-url: https://cdn.jsdelivr.net/pyodide/v0.27.2/`.
@@ -890,8 +925,8 @@ other components) or `false`.
 Exam output contains text and PNG images. Returned HTML is literal text;
 JavaScript animations and canvas upgrades are disabled. Ordinary courses keep
 `output-mode: rich`. An explicitly requested canvas upgrade in that mode still
-uses a second, main-thread interpreter; STACK retains its own worker until P13
-phase 2.
+uses a second, main-thread interpreter; STACK questions keep their own
+worker.
 
 The existing Python windows now join `CTMWorker.page()`, the same interpreter
 used by standalone math-exercise and py-exercise on that page. A shared queue

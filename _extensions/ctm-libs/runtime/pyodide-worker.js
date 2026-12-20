@@ -1173,6 +1173,11 @@ self.onmessage = function(event) {
   //   onStatus(text)        a status text from the worker
   //   onRestart(started)    after restart(): the new start's promise
   //   loadTimeout   initialization ceiling in milliseconds (default 180000)
+  //   signal        an AbortSignal for the start: aborted before or while Python
+  //                 loads, the worker is terminated at once and the start rejects
+  //                 with an Error named "AbortError". Once the start has resolved,
+  //                 the signal does nothing (proxy.terminate ends the worker), and
+  //                 a restart() does not use it
   //   publish       true: qpyodideReady, qpyodideInstance, _qpyodideGetInstance
   //                 and mainPyodide (the globals other components use)
   // Test-only: globalThis.__ctmWorkerNoBackground = true skips stage 2 (the
@@ -1257,6 +1262,14 @@ self.onmessage = function(event) {
     return {...background, ...(optional.length ? {optional: [...(background.optional || []), ...optional]} : {}), ...(late.length ? {late} : {})};
   }
 
+  // The error of a start that its signal aborted (options.signal).
+  function abortError(signal) {
+    const error = new Error('Python startup was aborted.');
+    error.name = 'AbortError';
+    if (signal.reason !== undefined) error.cause = signal.reason;
+    return error;
+  }
+
   function bootPyodideWorker(options) {
     const pending = new Map();
     const idleWaiters = new Set();
@@ -1265,6 +1278,13 @@ self.onmessage = function(event) {
     if (!Number.isFinite(loadTimeout) || loadTimeout <= 0 || loadTimeout > 2147483647) {
       return Promise.reject(new TypeError('loadTimeout must be a positive finite number of milliseconds up to 2147483647'));
     }
+    const signal = options.signal ?? null;
+    if (signal !== null && (typeof signal !== 'object' || typeof signal.aborted !== 'boolean'
+        || typeof signal.addEventListener !== 'function' || typeof signal.removeEventListener !== 'function')) {
+      return Promise.reject(new TypeError('signal must be an AbortSignal'));
+    }
+    // Aborted before the start: no worker is created.
+    if (signal?.aborted) return Promise.reject(abortError(signal));
     function notifyIdle() {
       if (pending.size) return;
       for (const resolve of idleWaiters) resolve();
@@ -1309,6 +1329,11 @@ self.onmessage = function(event) {
       }
       bootFiles = null;
     }
+    // Rejects when the worker is gone, so that a start waiting for the page
+    // (DOMContentLoaded) ends at once.
+    let announceGone;
+    const whenGone = new Promise((_, reject) => { announceGone = reject; });
+    whenGone.catch(() => {});
     function failWorker(error) {
       if (gone) return;
       gone = error;
@@ -1320,8 +1345,19 @@ self.onmessage = function(event) {
       notifyIdle();
       setup?.reject(error);
       releaseBlob();
+      announceGone(error);
       if (error.workerFailed && !error.restarted) options.onFailure?.(error, proxy);
     }
+    // options.signal: an abort while Python loads ends this worker at once.
+    // It says nothing about the downloads, so the files fetched so far stay
+    // for the next start.
+    let loaded = false;
+    function abortStart() {
+      if (gone || loaded) return;
+      bootFiles = null;
+      failWorker(abortError(signal));
+    }
+    signal?.addEventListener('abort', abortStart, {once: true});
     function rpc(type, payload = {}) {
       if (gone) return Promise.reject(gone);
       return new Promise((resolve, reject) => {
@@ -1511,7 +1547,8 @@ self.onmessage = function(event) {
           failWorker(error);
         }
 
-        const again = bootPyodideWorker(options);
+        // The signal was for the first start only.
+        const again = bootPyodideWorker({...options, signal: undefined});
         replacement = again;
         if (options.publish) publish(again);
         options.onRestart?.(again);
@@ -1554,7 +1591,7 @@ self.onmessage = function(event) {
         // still being parsed waits for it.
         const doc = root.document;
         if (doc && doc.readyState === 'loading' && !doc.getElementById('ctm-python-preload')) {
-          await new Promise(resolve => doc.addEventListener('DOMContentLoaded', resolve, { once: true }));
+          await Promise.race([new Promise(resolve => doc.addEventListener('DOMContentLoaded', resolve, { once: true })), whenGone]);
         }
         background = withPagePackages(background, pageMode);
       }
@@ -1592,6 +1629,7 @@ self.onmessage = function(event) {
             inputDataBuf:   proxy.inputDataBuf
           });
         } catch (err) {
+          if (gone) throw gone;
           proxy.interruptBuffer = null;
           proxy.inputStatusBuf  = null;
           proxy.inputDataBuf    = null;
@@ -1600,18 +1638,25 @@ self.onmessage = function(event) {
       }
 
       if (gone) throw gone;
+      loaded = true;
       if (options.publish && globalThis.qpyodideReady === started) globalThis.mainPyodide = proxy;
 
       return proxy;
     })();
-    started.then(() => clearTimeout(loadTimer), error => {
+    started.then(() => {
       clearTimeout(loadTimer);
+      signal?.removeEventListener('abort', abortStart);
+    }, error => {
+      clearTimeout(loadTimer);
+      signal?.removeEventListener('abort', abortStart);
       failWorker(error);
     });
     return started;
   }
 
   // Idempotent page broker; private STACK workers keep using start().
+  // The page worker is shared by every component on the page, so page()
+  // ignores options.signal: one component cannot abort it for the others.
   let pageStarted = null;
   function page(options = {}) {
     if (pageStarted) return pageStarted;
@@ -1650,7 +1695,7 @@ self.onmessage = function(event) {
       }
       if (note) note.textContent = message;
     }
-    const configured = {...options, publish: true, page: true};
+    const configured = {...options, signal: undefined, publish: true, page: true};
     const callback = options.onRestart;
     configured.onStatus = message => { status(message); options.onStatus?.(message); };
     configured.onBusy = busy => {

@@ -10,7 +10,8 @@ local INSTALL = "quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-ass
 local STANDALONE = "quarto add Erasmus-CTM/pyodide-interaktiv@release/1.10"
 local function requireAssets()
   if type(ctm.runtime.page) ~= "function" then
-    ctm.fail("P13 requires an updated CTM Assessment page-worker runtime. Reinstall CTM Assessment: " .. INSTALL)
+    ctm.fail("pyodide-interaktiv needs the shared page worker of CTM Assessment. Update CTM Assessment: " .. INSTALL
+      .. "; or reinstall the standalone extension: " .. STANDALONE)
   end
   local assets = ctm.assets
   if type(assets) ~= "table" or type(assets.use) ~= "function"
@@ -342,7 +343,7 @@ function table.clone(original)
   return shallowcopy(original)
 end
 
--- P22 / E3: AI feedback is off for this build (ai-feedback: enabled: false,
+-- AI feedback can be off for a build (ai-feedback: enabled: false,
 -- CTM_FEEDBACK=off). Then a cell gets no AI-only fields: neither the
 -- options task, feedback-policy and feedback-context (their empty defaults
 -- included) nor the policy selection and learning context. A cell with
@@ -553,9 +554,20 @@ local function preloadSetting()
   return '"auto"'
 end
 
+-- The keys this extension reads under `pyodide:` on HTML pages, besides `stop-after`, `lang`
+-- and `save`, which ctm-libs knows for every section, and the `<format>-autoexec` key of
+-- each of autoexecFormats: the others act in their own formats and may sit in a project's
+-- `pyodide:` next to the HTML settings.
+local SETTINGS_KEYS = {
+  "base-url", "build-variant", "home-dir", "show-startup-message", "preload-packages",
+  "output-mode", "feedback", "feedback-hints", "feedback-storage", "pdf-fallback",
+  "local-storage", "local-storage-epoch", "packages",
+}
+for _, format in ipairs(autoexecFormats) do table.insert(SETTINGS_KEYS, format .. "-autoexec") end
+
 -- `pyodide:` on HTML pages (1.9): ctm-libs' settings reader combines the
 -- section key by key across _quarto.yml, profiles, _metadata.yml and the
--- page (F-79), and stops the render for credential-like keys (A1). Every
+-- page, and stops the render for credential-like keys. Every
 -- value keeps the meaning it had (step-3 design §18.2): the on/off options
 -- take true, false, 1 and 0; a value that broke the page's script before
 -- (`feedback: yes`) now warns once and uses the default. Empty values count
@@ -587,7 +599,7 @@ local function setPyodideOptionsFromSettings(meta)
   stopAfter = ctm.runtime.stopAfter("pyodide")
   examOutput = tostring(S.choice("pyodide", "output-mode", {"rich", "exam"}, {default = "rich"}) == "exam")
   -- Feedback is on unless pyodide: feedback: false, and only in builds with
-  -- AI feedback (P22, asked directly: no dependence on the filter order). An
+  -- AI feedback (asked directly: no dependence on the filter order). An
   -- explicit pyodide: feedback: true on a page with cells is a request, which
   -- a build without AI feedback names in its message once; the default is
   -- no request.
@@ -618,6 +630,10 @@ local function setPyodideOptionsFromSettings(meta)
     -- With auto, the page's package list (ctm.python) names them too.
     if preloadPackages == '"auto"' then ctm.python.add({packages = (S.list("pyodide", "packages")), origin = "pyodide-interaktiv: packages", group = "pyodide-interaktiv"}) end
   end
+  -- Every other key under `pyodide:` warns that it is ignored (ctm-libs interface level 5),
+  -- so a misspelt setting such as `feedbak: true` stops a strict build. An older ctm-libs
+  -- does not check the keys.
+  if (tonumber(ctm.api) or 0) >= 5 then S.declare("pyodide", SETTINGS_KEYS) end
   return meta
 end
 
@@ -997,6 +1013,8 @@ local function extractCodeBlockOptions(block)
   --  the block's code lines
   local cellOptions = {}
   local newCodeLines = {}
+  -- The `#|` keys as the author wrote them, in order (warnAboutUnknownOptions).
+  local writtenKeys = {}
 
   -- Iterate over each line in the code block
   for line in code:gmatch("([^\r\n]*)[\r\n]?") do
@@ -1007,6 +1025,7 @@ local function extractCodeBlockOptions(block)
     -- If a special comment is found, then add the key-value pairing to the cellOptions table
     if key and value then
       cellOptions[key] = value
+      table.insert(writtenKeys, key)
     else
       -- Otherwise, it's not a special comment, keep the code line
       table.insert(newCodeLines, line)
@@ -1021,8 +1040,8 @@ local function extractCodeBlockOptions(block)
   -- Set the codeblock text to exclude the special comments.
   cellCode = table.concat(newCodeLines, '\n')
 
-  -- Return the code alongside options
-  return cellCode, cellOptions
+  -- Return the code alongside options and the keys as written
+  return cellCode, cellOptions, writtenKeys
 end
 
 -- Interpret a `pdf-fallback` value (document- or cell-level, always a raw
@@ -1777,6 +1796,73 @@ local function warnAboutFenceLine(el, cellOptions)
   end
 end
 
+-- The `#|` options a cell reads: the defaults above (Quarto's own names among them), the
+-- `<format>-autoexec` keys, and `canvas` and `snap`, which qpyodide-canvas-plots.js reads.
+local KNOWN_CELL_OPTIONS = {canvas = true, snap = true}
+for key, _ in pairs(qPyodideDefaultCellOptions) do KNOWN_CELL_OPTIONS[key] = true end
+for _, format in ipairs(autoexecFormats) do KNOWN_CELL_OPTIONS[format .. "-autoexec"] = true end
+
+-- The known option closest to a name, when it is at most two edits away and at most half
+-- the name's length (the rule of math-exercise's option-names.lua). Options are lower case,
+-- so `#| AUTORUN` is not read either; the name is compared in lower case, so that its
+-- warning suggests `autorun`.
+local function editDistance(a, b)
+  local previous = {}
+  for j = 0, #b do previous[j] = j end
+  for i = 1, #a do
+    local row = {[0] = i}
+    for j = 1, #b do
+      local cost = a:sub(i, i) == b:sub(j, j) and 0 or 1
+      row[j] = math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + cost)
+    end
+    previous = row
+  end
+  return previous[#b]
+end
+local function closestOption(name)
+  local best, bestDistance
+  local lower = name:lower()
+  for key in pairs(KNOWN_CELL_OPTIONS) do
+    local d = editDistance(lower, key)
+    if not bestDistance or d < bestDistance or (d == bestDistance and key < best) then best, bestDistance = key, d end
+  end
+  if best and bestDistance <= 2 and bestDistance * 2 <= #name then return best end
+  return nil
+end
+
+-- A `#|` option that the cell does not read is a misspelling or an option that does not
+-- exist, and the cell is built without it: `#| autorn: true` never runs the cell. Warn about
+-- each, once per cell; `ctm-assessment: strict: true` turns the warning into a stop.
+local function warnAboutUnknownOptions(writtenKeys, cellOptions, cellCode)
+  local name = tostring(cellOptions.label or ""):match("^%s*(.-)%s*$")
+  if name == "" then
+    local first = (cellCode or ""):match("^%s*([^\r\n]*)") or ""
+    first = first:match("^(.-)%s*$")
+    if (utf8.len(first) or 0) > 40 then first = first:sub(1, utf8.offset(first, 41) - 1) .. "..." end
+    name = first ~= "" and ("the cell that starts `" .. first .. "`") or "a cell without a label"
+  end
+  local warned = {}
+  for _, key in ipairs(writtenKeys or {}) do
+    if not KNOWN_CELL_OPTIONS[key] and not warned[key] then
+      warned[key] = true
+      -- `#| autorun : true` gives the key "autorun " with a space that the message
+      -- would not show: say so, and write the line as it should be.
+      local trimmed = key:match("^(.-)%s*$")
+      local suggestion = KNOWN_CELL_OPTIONS[trimmed] and trimmed or closestOption(trimmed)
+      if trimmed ~= key and suggestion then
+        quarto.log.warning("pyodide-interaktiv: " .. name .. ": `#| " .. key .. ":` has a space before the colon"
+          .. " and is ignored: write `#| " .. suggestion .. ":`.")
+      elseif trimmed ~= key then
+        quarto.log.warning("pyodide-interaktiv: " .. name .. ": `#| " .. key .. ":` is not a cell option"
+          .. " and is ignored.")
+      else
+        quarto.log.warning("pyodide-interaktiv: " .. name .. ": `#| " .. key .. "` is not a cell option"
+          .. (suggestion and (" (did you mean `" .. suggestion .. "`?)") or "") .. " and is ignored.")
+      end
+    end
+  end
+end
+
 -- Transform a {pyodide-python} code block into its real, executed output
 -- (`*-autoexec`), a Pyodide interactive editor, or plain highlighted source
 -- (`pdf-fallback`) -- depending on the current format and the cell's options.
@@ -1792,8 +1878,9 @@ local function enablePyodideCodeCell(el)
     return el
   end
 
-  local cellCode, cellOptions = extractCodeBlockOptions(el)
+  local cellCode, cellOptions, writtenKeys = extractCodeBlockOptions(el)
   warnAboutFenceLine(el, cellOptions)
+  warnAboutUnknownOptions(writtenKeys, cellOptions, cellCode)
 
   -- `eval: false` (cell-level `#|` override, cascading through Quarto's own
   -- document/project default the same way `code-fold` does): a real
@@ -2147,7 +2234,7 @@ return {
       return doc
     end
   },
-  -- The page's build message without AI feedback (P22): inside the CTM
+  -- The page's build message without AI feedback: inside the CTM
   -- Assessment package ctm-libs' end filter prints it after every component;
   -- on its own this extension prints it here, as its last pass.
   { Pandoc = function(doc)

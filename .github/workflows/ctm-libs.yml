@@ -61,7 +61,8 @@ jobs:
           echo "::error title=Failing tests::$text"
 
   # The sandboxed frame of HTML output, tried in a real browser: hostile scripts, the CSP, the size message, the icons of
-  # the animation player, a long table. In all three engines: Chromium, Firefox, and WebKit (Safe Exam Browser on macOS).
+  # the animation player, a long table. Then keyboard focus around an interactive plot, also after Python restarts.
+  # In all three engines: Chromium, Firefox, and WebKit (Safe Exam Browser on macOS).
   html-output-browser:
     runs-on: ubuntu-24.04
     strategy:
@@ -84,6 +85,11 @@ jobs:
         env:
           BROWSER: ${{ matrix.browser }}
         run: node tests/browser/html-output.mjs
+      - name: Plot focus (${{ matrix.browser }})
+        if: ${{ !cancelled() }}
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: node tests/browser/plot-focus.mjs
 
   # Which Pyodide packages a page fetches, and when (preload-packages: auto, true, false; the safety net for an import
   # the page's code does not show; a local-assets build): real pages in Chromium with real Pyodide. The files come

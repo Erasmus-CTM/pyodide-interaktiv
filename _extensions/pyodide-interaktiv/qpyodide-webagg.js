@@ -1,6 +1,7 @@
 /*
 Matplotlib 3.8.4 WebAgg browser client from Pyodide 0.28.3.
 Adapted for a worker transport, local toolbar icons and native ResizeObserver.
+A new figure does not take keyboard focus; a click into the figure does.
 The browser client is local so worker results contain data only.
 License agreement for matplotlib versions 1.3.0 and later
 =========================================================
@@ -409,12 +410,9 @@ mpl.figure.prototype._init_canvas = function () {
         return false;
     });
 
-    function set_focus() {
-        canvas.focus();
-        canvas_div.focus();
-    }
-
-    window.setTimeout(set_focus, 100);
+    // Upstream focuses the new figure 100 ms after it opens. In a notebook the
+    // figure opens after a run, so that took keyboard focus away from Run or
+    // the editor. A click into the figure still focuses it (mouse_event).
 };
 
 mpl.figure.prototype._init_toolbar = function () {

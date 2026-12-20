@@ -107,7 +107,8 @@ test('an id or a cell option on the fence line warns, and the source panel shows
    block('{.pyodide-python task="Say \\"hi\\"" echo="false"}','#| label: with-options\nprint(3)\n'),
    block('{.pyodide-python note="C:\\\\temp"}','#| label: plain\nprint(4)\n'),
    block('{.pyodide-python feedback-policy="brief"}','#| label: fenced-policy\nprint(5)\n'),
-   block('{.pyodide-python #same-name}','#| label: same-name\nprint(6)\n')
+   block('{.pyodide-python #same-name}','#| label: same-name\nprint(6)\n'),
+   block('{.pyodide-python html-autoexec="true"}','#| label: fenced-autoexec\nprint(7)\n')
   ].join('\n'));
   const render=spawnSync(quarto,['render'],{cwd:dir,encoding:'utf8',timeout:240000});
   assert.equal(render.status,0,(render.stdout||'')+(render.stderr||'')+String(render.error||''));
@@ -117,13 +118,17 @@ test('an id or a cell option on the fence line warns, and the source panel shows
   assert.match(log,/the option echo="false" on a cell's fence line is not read/);
   assert.match(log,/the option task="Say \\"hi\\"" on a cell's fence line is not read/);
   assert.match(log,/the id #same-name on a cell's fence line repeats its label: remove the id/);
-  assert.equal((log.match(/on a cell's fence line/g)||[]).length,5,'one warning for each id and option, none for feedback-policy or other attributes');
+  // A <format>-autoexec option is a cell option too: for an HTML page, html-autoexec.
+  assert.match(log,/the option html-autoexec="true" on a cell's fence line is not read\. Write `#\| html-autoexec: \.\.\.` at the top of the cell instead\./);
+  assert.equal((log.match(/the option html-autoexec=/g)||[]).length,1,'exactly one warning for html-autoexec');
+  assert.equal((log.match(/on a cell's fence line/g)||[]).length,6,'one warning for each id and option, none for feedback-policy or other attributes');
   const html=fs.readFileSync(path.join(dir,'page.html'),'utf8'),doc=new JSDOM(html).window.document;
   const panels=[...doc.querySelectorAll('details.math-example-source code')].map(e=>e.textContent.split('\n')[0]);
   assert.ok(panels.includes(fence+'{#labelled-id .pyodide-python}'),panels.join(' | '));
   assert.ok(panels.includes(fence+'{.pyodide-python note="C:\\\\temp"}'),panels.join(' | '));
   const cells=details(html);
-  assert.deepEqual(cells.map(cell=>cell.options.label),['with-label','','with-options','plain','fenced-policy','same-name']);
+  assert.deepEqual(cells.map(cell=>cell.options.label),['with-label','','with-options','plain','fenced-policy','same-name','fenced-autoexec']);
+  assert.equal(cells[6].options['html-autoexec'],undefined,'the fence-line html-autoexec is not read: the cell stays interactive');
   assert.equal(cells[4].options.policySelection&&cells[4].options.policySelection.name,'brief','a fence feedback-policy still selects the policy');
   doc.defaultView.close();
  }finally{fs.rmSync(dir,{recursive:true,force:true});}

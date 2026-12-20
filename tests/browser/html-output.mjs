@@ -1,4 +1,4 @@
-// A cell's HTML output in a real browser, with the shipped renderer (audit part 2, F13).
+// A cell's HTML output in a real browser, with the shipped renderer: it runs in a sandboxed frame that cannot reach the page.
 //   node tests/browser/html-output.mjs        (needs Playwright; no network)
 //   BROWSER=firefox|webkit|chromium (default chromium); CHROMIUM_PATH names a Chromium binary
 // CI runs it in all three engines (Safe Exam Browser on macOS is WebKit).
