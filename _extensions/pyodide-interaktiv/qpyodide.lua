@@ -10,7 +10,8 @@ local INSTALL = "quarto add https://erasmus-ctm.github.io/ctm-assessment/ctm-ass
 local STANDALONE = "quarto add Erasmus-CTM/pyodide-interaktiv@release/1.10"
 local function requireAssets()
   if type(ctm.runtime.page) ~= "function" then
-    ctm.fail("P13 requires an updated CTM Assessment page-worker runtime. Reinstall CTM Assessment: " .. INSTALL)
+    ctm.fail("pyodide-interaktiv needs the shared page worker of CTM Assessment. Update CTM Assessment: " .. INSTALL
+      .. "; or reinstall the standalone extension: " .. STANDALONE)
   end
   local assets = ctm.assets
   if type(assets) ~= "table" or type(assets.use) ~= "function"
@@ -342,7 +343,7 @@ function table.clone(original)
   return shallowcopy(original)
 end
 
--- P22 / E3: AI feedback is off for this build (ai-feedback: enabled: false,
+-- AI feedback can be off for a build (ai-feedback: enabled: false,
 -- CTM_FEEDBACK=off). Then a cell gets no AI-only fields: neither the
 -- options task, feedback-policy and feedback-context (their empty defaults
 -- included) nor the policy selection and learning context. A cell with
@@ -565,7 +566,7 @@ local SETTINGS_KEYS = {
 
 -- `pyodide:` on HTML pages (1.9): ctm-libs' settings reader combines the
 -- section key by key across _quarto.yml, profiles, _metadata.yml and the
--- page (F-79), and stops the render for credential-like keys (A1). Every
+-- page, and stops the render for credential-like keys. Every
 -- value keeps the meaning it had (step-3 design §18.2): the on/off options
 -- take true, false, 1 and 0; a value that broke the page's script before
 -- (`feedback: yes`) now warns once and uses the default. Empty values count
@@ -597,7 +598,7 @@ local function setPyodideOptionsFromSettings(meta)
   stopAfter = ctm.runtime.stopAfter("pyodide")
   examOutput = tostring(S.choice("pyodide", "output-mode", {"rich", "exam"}, {default = "rich"}) == "exam")
   -- Feedback is on unless pyodide: feedback: false, and only in builds with
-  -- AI feedback (P22, asked directly: no dependence on the filter order). An
+  -- AI feedback (asked directly: no dependence on the filter order). An
   -- explicit pyodide: feedback: true on a page with cells is a request, which
   -- a build without AI feedback names in its message once; the default is
   -- no request.

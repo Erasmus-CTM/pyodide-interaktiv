@@ -12,10 +12,13 @@ const listed = spawnSync('git', ['ls-files', '-z'], {cwd: repo, encoding: 'utf8'
 const skip = listed.status === 0 ? false : 'a git checkout is required';
 // Written by scripts/sync-ctm-libs.py, byte for byte from ctm-libs.
 const GENERATED = ['_extensions/ctm-libs/', '_extensions/ai-feedback/', '_extensions/pyodide-interaktiv/ctm-bootstrap.lua'];
-// Built from parts, so that this file does not match itself.
+// Built from parts, so that this file does not match itself: the name of the review, a finding number in
+// parentheses (F, N or P and two digits), F and a hyphen before a number, and P before two digits.
 const PATTERNS = [
   new RegExp('\\b' + 'aud' + 'it\\b', 'i'),
   new RegExp('\\(' + '[FNP]' + '\\d{2}\\)'),
+  new RegExp('\\b' + 'F-' + '\\d{2,3}\\b'),
+  new RegExp('\\b' + 'P' + '\\d{2}\\b'),
 ];
 
 test('tracked text carries no internal tracking labels', {skip}, () => {

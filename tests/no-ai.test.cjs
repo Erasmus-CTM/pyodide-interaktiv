@@ -1,4 +1,4 @@
-// Builds without AI feedback (P22; step-3 design §6, E3), on their own
+// Builds without AI feedback (step-3 design §6), on their own
 // (`filters: [pyodide-interaktiv]`): ai-feedback: enabled: false or
 // CTM_FEEDBACK=off switch Pyodide's feedback off whatever the filter order;
 // the cells get none of the AI-only fields (task, feedback-policy,

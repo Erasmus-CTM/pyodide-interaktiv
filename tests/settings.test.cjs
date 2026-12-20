@@ -1,6 +1,6 @@
 // pyodide: options (step-3 design §18.2). On HTML pages they combine key by
-// key across the project and the page (F-79) through ctm-libs' settings
-// reader, credential-like keys stop the render (A1), the on/off options keep
+// key across the project and the page through ctm-libs' settings reader,
+// credential-like keys stop the render, the on/off options keep
 // the meaning of true, false, 1 and 0, and a value that broke the page's
 // script before now warns and uses the default. PDF, docx and the other
 // formats read Quarto's merged map as before; Markdown outputs show the cells
@@ -56,7 +56,7 @@ function withProject(files, run) {
   try { return run(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-test('F-79: a page\'s pyodide: map no longer drops the project\'s keys', { skip }, () => withProject({
+test('a page\'s pyodide: map no longer drops the project\'s keys', { skip }, () => withProject({
   '_quarto.yml': yml(['page.qmd'], 'pyodide:\n  feedback: false\n  packages: [sympy, networkx]\n  home-dir: /home/learner\n'),
   'page.qmd': '---\ntitle: t\npyodide:\n  lang: de\n---\n' + CELL,
 }, dir => {
@@ -96,7 +96,7 @@ test('a value that broke the page\'s script warns once and uses the default; the
   assert.match(r.stderr, /pyodide: show-startup-message must be true or false/);
 }));
 
-test('a credential-like key under pyodide: stops the render (A1)', { skip }, () => withProject({
+test('a credential-like key under pyodide: stops the render', { skip }, () => withProject({
   '_quarto.yml': yml(['page.qmd'], 'pyodide:\n  api-key: sk-123\n'),
   'page.qmd': '---\ntitle: t\n---\n' + CELL,
 }, dir => {

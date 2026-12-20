@@ -8,13 +8,13 @@
 
 - A misspelt cell option, such as `#| autorn: true` or `#| read-onyl: true`, now warns with the option it probably meant: ``pyodide-interaktiv: total: `#| autorn` is not a cell option (did you mean `autorun`?) and is ignored.`` Before, the cell was built without the option and the render said nothing. A cell without a label is named by its first line of code. A misspelt key under `pyodide:`, such as `feedbak: true`, warns too, with its file and the known keys. In a CTM Assessment project with `ctm-assessment: strict: true` either warning stops the render. The cell options table in `docs/reference.md` now lists every option a cell reads, `canvas` and `snap` included. Test: `tests/cell-options.test.cjs`.
 
+- When the installed ctm-libs is too old for the shared Python worker, the render stops with "pyodide-interaktiv needs the shared page worker of CTM Assessment" and names both ways to update, as the other such messages do: CTM Assessment, or the standalone extension.
+
 - The standalone installation ships ctm-libs `5972995` (written by `scripts/sync-ctm-libs.py`; `--check` passes). On a page with Python cells, a drag-and-drop question (a math-exercise `parsons` block or a STACK question) now loads; before, the code editor's module loader took the drag-and-drop library, and the question said that its input could not be loaded. AI feedback stays as written when a page's own script asks MathJax to typeset the whole page. **Fetch models** in the feedback settings reports a refused request in the page's language. The new `ctm-assessment: csp` setting of ctm-libs applies in CTM Assessment projects; a page built with this extension alone does not get the policy. Sortable.js, the drag-and-drop library, is unchanged inside the wrapper that ctm-libs now adds, and `_extensions/pyodide-interaktiv/NOTICE` says so in the words of ctm-libs' own `NOTICE` (`tests/notices.test.cjs` keeps the two in step).
 
 - Cells can be written with the dot form `{.pyodide-python}`, which every Quarto version reads as a code block. The older `{pyodide-python}` keeps working. Both forms give the same cell, labels, saved work and notebook download, and a page may mix them. A block written ` ```pyodide-python ` (no braces) or `~~~{.pyodide-python}` is now also a cell. Give a cell's label and options as `#|` lines. An id on the fence line (`{.pyodide-python #name}`) is not the label, and an option written there (`task="…"`, `echo="false"`, `html-autoexec="true"`) is not read; the render warns about each (`tests/dot-form.test.cjs`). A `feedback-policy` on the fence line still selects the cell's feedback policy.
 
 - Notebook downloads include reference tables and printed code examples from the lesson.
-
-- **Wording only** (no behaviour change). The changelog, comments and tests describe what the extension does, without internal tracking labels. `tests/public-text.test.cjs` fails when tracked text outside the generated ctm-libs copy carries such a label.
 
 - Feedback instructions keep derivative signs such as `u''(x)`, apostrophes and quotation marks inside the task text.
 
@@ -160,7 +160,7 @@ whole install.
   stale 0.8.1 folder stops with "remove ai-feedback from filters: and delete
   the old folder".
 - **`pyodide:` options combine key by key** on HTML pages: a page's own
-  `pyodide:` map no longer drops the project's keys (F-79). Keys, defaults and
+  `pyodide:` map no longer drops the project's keys. Keys, defaults and
   meanings are unchanged (`1` and `0` included); a value that broke the page's
   script (`feedback: yes`) now warns and uses the default; a credential-like
   key stops the render. PDF, docx and the other formats read them as before.

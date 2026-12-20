@@ -921,8 +921,8 @@ other components) or `false`.
 Exam output contains text and PNG images. Returned HTML is literal text;
 JavaScript animations and canvas upgrades are disabled. Ordinary courses keep
 `output-mode: rich`. An explicitly requested canvas upgrade in that mode still
-uses a second, main-thread interpreter; STACK retains its own worker until P13
-phase 2.
+uses a second, main-thread interpreter; STACK questions keep their own
+worker.
 
 The existing Python windows now join `CTMWorker.page()`, the same interpreter
 used by standalone math-exercise and py-exercise on that page. A shared queue
