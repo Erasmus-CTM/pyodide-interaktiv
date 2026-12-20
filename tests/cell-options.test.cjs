@@ -36,6 +36,7 @@ test('a misspelt cell option warns with the option it probably meant, and the re
   '#| label: total\n#| autorn: true\n#| read-onyl: true\nprint(1)\n',
   '#| speling-mistake: yes\n#| speling-mistake: again\nprint(2)\n',
   '#| label: spaced\n#| autorun : true\n#| autorn : true\n#| speling-mistake : yes\nprint(4)\n',
+  '#| label: cased\n#| AUTORUN: true\n#| Read-Only: true\n#| Autorn: true\n#| SAVE : false\nprint(5)\n',
   '#| autorun: true\n#| read-only: true\n#| canvas: false\n#| snap: false\n#| context: output\n#| code-fold: true\n'+
   '#| fig-cap: "A plot: with a colon"\n#| html-autoexec: false\n#| pdf-fallback: true\n#| task: "Print 3."\n#| save: false\nprint(3)\n'
  ])
@@ -50,7 +51,12 @@ test('a misspelt cell option warns with the option it probably meant, and the re
  assert.match(r.log,/pyodide-interaktiv: spaced: `#\| autorun :` has a space before the colon and is ignored: write `#\| autorun:`\./);
  assert.match(r.log,/pyodide-interaktiv: spaced: `#\| autorn :` has a space before the colon and is ignored: write `#\| autorun:`\./);
  assert.match(r.log,/pyodide-interaktiv: spaced: `#\| speling-mistake :` is not a cell option and is ignored\./);
- assert.equal(warnings(r.log),4,'one warning for each unknown option of a cell, none for the options a cell reads');
+ // Options are lower case: a name in capitals is not read either, and is told the option in lower case.
+ assert.match(r.log,/pyodide-interaktiv: cased: `#\| AUTORUN` is not a cell option \(did you mean `autorun`\?\) and is ignored\./);
+ assert.match(r.log,/pyodide-interaktiv: cased: `#\| Read-Only` is not a cell option \(did you mean `read-only`\?\) and is ignored\./);
+ assert.match(r.log,/pyodide-interaktiv: cased: `#\| Autorn` is not a cell option \(did you mean `autorun`\?\) and is ignored\./);
+ assert.match(r.log,/pyodide-interaktiv: cased: `#\| SAVE :` has a space before the colon and is ignored: write `#\| save:`\./);
+ assert.equal(warnings(r.log),7,'one warning for each unknown option of a cell, none for the options a cell reads');
 }));
 
 test('strict: true stops the render on a misspelt cell option and names it',{skip},()=>withProject({

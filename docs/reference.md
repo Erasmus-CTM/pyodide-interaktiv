@@ -83,9 +83,10 @@ each such line, with the option it probably meant:
 pyodide-interaktiv: total: `#| autorn` is not a cell option (did you mean `autorun`?) and is ignored.
 ```
 
-A cell without a label is named by its first line of code. With
-`ctm-assessment: strict: true` (a CTM Assessment project) the warning stops
-the render.
+Option names are lower case: `#| AUTORUN: true` is not read either, and its
+warning suggests `autorun`. A cell without a label is named by its first
+line of code. With `ctm-assessment: strict: true` (a CTM Assessment project)
+the warning stops the render.
 
 ---
 

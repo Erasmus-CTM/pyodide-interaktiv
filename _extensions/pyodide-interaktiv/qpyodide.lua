@@ -1803,7 +1803,9 @@ for key, _ in pairs(qPyodideDefaultCellOptions) do KNOWN_CELL_OPTIONS[key] = tru
 for _, format in ipairs(autoexecFormats) do KNOWN_CELL_OPTIONS[format .. "-autoexec"] = true end
 
 -- The known option closest to a name, when it is at most two edits away and at most half
--- the name's length (the rule of math-exercise's option-names.lua).
+-- the name's length (the rule of math-exercise's option-names.lua). Options are lower case,
+-- so `#| AUTORUN` is not read either; the name is compared in lower case, so that its
+-- warning suggests `autorun`.
 local function editDistance(a, b)
   local previous = {}
   for j = 0, #b do previous[j] = j end
@@ -1819,8 +1821,9 @@ local function editDistance(a, b)
 end
 local function closestOption(name)
   local best, bestDistance
+  local lower = name:lower()
   for key in pairs(KNOWN_CELL_OPTIONS) do
-    local d = editDistance(name, key)
+    local d = editDistance(lower, key)
     if not bestDistance or d < bestDistance or (d == bestDistance and key < best) then best, bestDistance = key, d end
   end
   if best and bestDistance <= 2 and bestDistance * 2 <= #name then return best end
