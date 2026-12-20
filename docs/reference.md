@@ -5,11 +5,14 @@
 ## Usage
 
 ````markdown
-```{pyodide-python}
+```{.pyodide-python}
 x = [1, 2, 3, 4, 5]
 print(sum(x))
 ```
 ````
+
+The opening `{.pyodide-python}` (dot form) and the older `{pyodide-python}` mean the same.
+A page may use both.
 
 Every cell offers **Run** (also Shift+Enter / Ctrl+Enter), **Reset**,
 **Copy**, **Feedback**, and **+ Code block** (appends an empty, editable
@@ -299,7 +302,7 @@ with `quarto render plots_test.qmd`.
 An animation needs no extra call – the same code as locally:
 
 ````markdown
-```{pyodide-python}
+```{.pyodide-python}
 import matplotlib.pyplot as plt
 import matplotlib.animation as animation
 import numpy as np

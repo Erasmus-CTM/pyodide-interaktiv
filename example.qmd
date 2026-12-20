@@ -20,7 +20,7 @@ feedback set up on the page, you can receive the reply here instead.
 Complete the loop to add all the values and print their total, without using
 `sum()`.
 
-```{pyodide-python}
+```{.pyodide-python}
 #| task: Use a loop to add all the values and print their total without using sum().
 values = [3, 5, 2]
 total = 0

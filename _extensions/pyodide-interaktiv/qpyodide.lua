@@ -963,9 +963,12 @@ local function resolveIncludeEnabled(cellOverride)
   return isTruthy(resolveQuartoParam("include", cellOverride, "true"))
 end
 
--- Whether a CodeBlock is one of this extension's `{pyodide-python}` cells.
+-- Whether a CodeBlock is one of this extension's `{pyodide-python}` cells. A cell is written
+-- ```{.pyodide-python} (the dot form, which every Quarto reads as a plain code block for
+-- filters) or ```{pyodide-python} (the form of older pages, whose class Quarto keeps with its
+-- braces). Both mean the same; nothing else of the cell differs.
 local function isPyodideCell(el)
-  return el.attr and el.attr.classes:includes("{pyodide-python}")
+  return el.attr ~= nil and (el.attr.classes:includes("pyodide-python") or el.attr.classes:includes("{pyodide-python}"))
 end
 
 -- Send the already-parsed cell to the umbrella's one Python AST collector.
@@ -1736,6 +1739,44 @@ local function enableMarkedPythonCodeCell(el)
   return buildInteractiveCell(cellCode, markerOptions)
 end
 
+-- Only the dot form can carry an id or options on its fence line, and the cell reads
+-- neither: its label and every option come from the `#|` lines. Warn about the id and
+-- about attributes named like a cell option. (Other attributes are not checked: the CTM
+-- filters add their own to every cell. `feedback-policy` is not checked either: the
+-- feedback library also reads it from the fence line.)
+local function warnAboutFenceLine(el, cellOptions)
+  local function quoted(value)
+    return '"' .. tostring(value):gsub('\\', '\\\\'):gsub('"', '\\"') .. '"'
+  end
+  local id = el.attr.identifier
+  if id ~= "" then
+    local label = cellOptions.label or ""
+    if label == id then
+      quarto.log.warning("pyodide-interaktiv: the id #" .. id .. " on a cell's fence line repeats its label: "
+        .. "remove the id from the fence line.")
+    elseif label ~= "" then
+      quarto.log.warning("pyodide-interaktiv: the id #" .. id .. " on a cell's fence line is not its label. "
+        .. "The cell's label is `" .. label .. "`: remove the id from the fence line.")
+    else
+      quarto.log.warning("pyodide-interaktiv: the id #" .. id .. " on a cell's fence line is not its label. "
+        .. "Write `#| label: " .. id .. "` as the first line of the cell instead.")
+    end
+  end
+  local options = {}
+  for key, _ in pairs(qPyodideDefaultCellOptions) do options[key] = true end
+  for _, format in ipairs(autoexecFormats) do options[format .. "-autoexec"] = true end
+  options["feedback-policy"] = nil
+  local names = {}
+  for key, _ in pairs(el.attr.attributes) do
+    if options[key] then table.insert(names, key) end
+  end
+  table.sort(names)
+  for _, key in ipairs(names) do
+    quarto.log.warning("pyodide-interaktiv: the option " .. key .. "=" .. quoted(el.attr.attributes[key])
+      .. " on a cell's fence line is not read. Write `#| " .. key .. ": ...` at the top of the cell instead.")
+  end
+end
+
 -- Transform a {pyodide-python} code block into its real, executed output
 -- (`*-autoexec`), a Pyodide interactive editor, or plain highlighted source
 -- (`pdf-fallback`) -- depending on the current format and the cell's options.
@@ -1752,6 +1793,7 @@ local function enablePyodideCodeCell(el)
   end
 
   local cellCode, cellOptions = extractCodeBlockOptions(el)
+  warnAboutFenceLine(el, cellOptions)
 
   -- `eval: false` (cell-level `#|` override, cascading through Quarto's own
   -- document/project default the same way `code-fold` does): a real

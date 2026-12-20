@@ -12,7 +12,7 @@ Use GitHub’s **Download raw file** button and open the file in an editor such 
 Copy this activity into your Quarto page and adapt its task to your lesson.
 
 ````markdown
-```{pyodide-python}
+```{.pyodide-python}
 #| task: Use the loop to add the values and print their total.
 values = [3, 5, 2]
 total = 0
@@ -21,6 +21,8 @@ for value in values:
 print(total)
 ```
 ````
+
+Write the opening as `{.pyodide-python}`, with a dot. Every Quarto version reads this form as a code block for the extension. Older pages write `{pyodide-python}` without the dot; both forms give the same cell, labels, saved work and notebook download. Put the label and every option in `#|` lines at the top of the cell, not on the fence line; the render warns about an id or an option written there.
 
 Students can edit every line and use Run to see the output. The task line tells feedback what the experiment is about. Ask students to predict the result, run the code, then explain what they would change.
 
