@@ -88,8 +88,9 @@ test('with feedback on, the three forms render the same page, unlabelled cells i
 });
 
 // The cell reads its label and options only from `#|` lines, so an id or a cell option written
-// on the fence line warns, with advice that fits the cell. The source panel of the example
-// pages shows the fence line as written, so it parses back to the same attributes.
+// on the fence line warns, with advice that fits the cell. A fence feedback-policy is read by
+// the feedback library, so it selects the policy without a warning. The source panel of the
+// example pages shows the fence line as written, so it parses back to the same attributes.
 test('an id or a cell option on the fence line warns, and the source panel shows the fence',{skip},()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qpy-dot-form-warn-'));
  try{
@@ -97,13 +98,16 @@ test('an id or a cell option on the fence line warns, and the source panel shows
    name==='ctm-libs'&&process.env.CTM_LIBS_EXTENSION?process.env.CTM_LIBS_EXTENSION:path.join(repo,'_extensions',name),
    path.join(dir,'_extensions',name),{recursive:true});
   fs.cpSync(path.join(repo,'_filters'),path.join(dir,'_filters'),{recursive:true});
-  fs.writeFileSync(path.join(dir,'_quarto.yml'),'project:\n  type: default\n  render: [page.qmd]\nfilters: [_filters/example-source.lua, pyodide-interaktiv]\nexecute:\n  enabled: false\nai-feedback:\n  enabled: false\npyodide:\n  feedback: false\n');
+  fs.writeFileSync(path.join(dir,'policies.yml'),'ai-feedback:\n  policies:\n    brief:\n      max-words: 40\n');
+  fs.writeFileSync(path.join(dir,'_quarto.yml'),'project:\n  type: default\n  render: [page.qmd]\nfilters: [_filters/example-source.lua, pyodide-interaktiv]\nexecute:\n  enabled: false\nai-feedback:\n  policy-files: policies.yml\npyodide:\n  feedback: true\n');
   const block=(opening,body)=>fence+opening+'\n'+body+fence+'\n';
   fs.writeFileSync(path.join(dir,'page.qmd'),'---\ntitle: fence lines\n---\n\n'+[
    block('{.pyodide-python #labelled-id}','#| label: with-label\nprint(1)\n'),
    block('{.pyodide-python #only-id}','print(2)\n'),
-   block('{.pyodide-python task="Do it" echo="false"}','#| label: with-options\nprint(3)\n'),
-   block('{.pyodide-python note="C:\\\\temp"}','#| label: plain\nprint(4)\n')
+   block('{.pyodide-python task="Say \\"hi\\"" echo="false"}','#| label: with-options\nprint(3)\n'),
+   block('{.pyodide-python note="C:\\\\temp"}','#| label: plain\nprint(4)\n'),
+   block('{.pyodide-python feedback-policy="brief"}','#| label: fenced-policy\nprint(5)\n'),
+   block('{.pyodide-python #same-name}','#| label: same-name\nprint(6)\n')
   ].join('\n'));
   const render=spawnSync(quarto,['render'],{cwd:dir,encoding:'utf8',timeout:240000});
   assert.equal(render.status,0,(render.stdout||'')+(render.stderr||'')+String(render.error||''));
@@ -111,13 +115,16 @@ test('an id or a cell option on the fence line warns, and the source panel shows
   assert.match(log,/the id #labelled-id on a cell's fence line is not its label\. The cell's label is `with-label`: remove the id/);
   assert.match(log,/the id #only-id on a cell's fence line is not its label\. Write `#\| label: only-id`/);
   assert.match(log,/the option echo="false" on a cell's fence line is not read/);
-  assert.match(log,/the option task="Do it" on a cell's fence line is not read/);
-  assert.equal((log.match(/on a cell's fence line/g)||[]).length,4,'one warning for each id and option, none for the other attributes');
+  assert.match(log,/the option task="Say \\"hi\\"" on a cell's fence line is not read/);
+  assert.match(log,/the id #same-name on a cell's fence line repeats its label: remove the id/);
+  assert.equal((log.match(/on a cell's fence line/g)||[]).length,5,'one warning for each id and option, none for feedback-policy or other attributes');
   const html=fs.readFileSync(path.join(dir,'page.html'),'utf8'),doc=new JSDOM(html).window.document;
   const panels=[...doc.querySelectorAll('details.math-example-source code')].map(e=>e.textContent.split('\n')[0]);
   assert.ok(panels.includes(fence+'{#labelled-id .pyodide-python}'),panels.join(' | '));
   assert.ok(panels.includes(fence+'{.pyodide-python note="C:\\\\temp"}'),panels.join(' | '));
-  assert.deepEqual(details(html).map(cell=>cell.options.label),['with-label','','with-options','plain']);
+  const cells=details(html);
+  assert.deepEqual(cells.map(cell=>cell.options.label),['with-label','','with-options','plain','fenced-policy','same-name']);
+  assert.equal(cells[4].options.policySelection&&cells[4].options.policySelection.name,'brief','a fence feedback-policy still selects the policy');
   doc.defaultView.close();
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

@@ -1745,10 +1745,16 @@ end
 -- filters add their own to every cell. `feedback-policy` is not checked either: the
 -- feedback library also reads it from the fence line.)
 local function warnAboutFenceLine(el, cellOptions)
+  local function quoted(value)
+    return '"' .. tostring(value):gsub('\\', '\\\\'):gsub('"', '\\"') .. '"'
+  end
   local id = el.attr.identifier
   if id ~= "" then
     local label = cellOptions.label or ""
-    if label ~= "" then
+    if label == id then
+      quarto.log.warning("pyodide-interaktiv: the id #" .. id .. " on a cell's fence line repeats its label: "
+        .. "remove the id from the fence line.")
+    elseif label ~= "" then
       quarto.log.warning("pyodide-interaktiv: the id #" .. id .. " on a cell's fence line is not its label. "
         .. "The cell's label is `" .. label .. "`: remove the id from the fence line.")
     else
@@ -1756,14 +1762,18 @@ local function warnAboutFenceLine(el, cellOptions)
         .. "Write `#| label: " .. id .. "` as the first line of the cell instead.")
     end
   end
+  local options = {}
+  for key, _ in pairs(qPyodideDefaultCellOptions) do options[key] = true end
+  for _, format in ipairs(autoexecFormats) do options[format .. "-autoexec"] = true end
+  options["feedback-policy"] = nil
   local names = {}
   for key, _ in pairs(el.attr.attributes) do
-    if qPyodideDefaultCellOptions[key] ~= nil and key ~= "feedback-policy" then table.insert(names, key) end
+    if options[key] then table.insert(names, key) end
   end
   table.sort(names)
   for _, key in ipairs(names) do
-    quarto.log.warning("pyodide-interaktiv: the option " .. key .. "=\"" .. el.attr.attributes[key]
-      .. "\" on a cell's fence line is not read. Write `#| " .. key .. ": ...` at the top of the cell instead.")
+    quarto.log.warning("pyodide-interaktiv: the option " .. key .. "=" .. quoted(el.attr.attributes[key])
+      .. " on a cell's fence line is not read. Write `#| " .. key .. ": ...` at the top of the cell instead.")
   end
 end
 

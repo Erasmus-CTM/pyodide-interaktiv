@@ -53,7 +53,7 @@ local function code(el)
     local args={'.jsxgraph'}
     for _,class in ipairs(el.classes) do if class~='jsxgraph' then table.insert(args,'.'..class) end end
     if el.identifier~='' then table.insert(args,'#'..el.identifier) end
-    for key,value in pairs(el.attributes) do table.insert(args,key..'="'..tostring(value):gsub('"','\\"')..'"') end
+    for key,value in pairs(el.attributes) do table.insert(args,key..'="'..tostring(value):gsub('\\','\\\\'):gsub('"','\\"')..'"') end
     opening='{'..table.concat(args,' ')..'}'
   end
   if not opening then return end
