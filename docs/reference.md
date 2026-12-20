@@ -302,7 +302,7 @@ with `quarto render plots_test.qmd`.
 An animation needs no extra call – the same code as locally:
 
 ````markdown
-```{pyodide-python}
+```{.pyodide-python}
 import matplotlib.pyplot as plt
 import matplotlib.animation as animation
 import numpy as np

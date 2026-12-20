@@ -22,7 +22,7 @@ print(total)
 ```
 ````
 
-Write the opening as `{.pyodide-python}`, with a dot. Every Quarto version reads this form as a code block for the extension. Older pages write `{pyodide-python}` without the dot; both forms give the same cell, labels, saved work and notebook download.
+Write the opening as `{.pyodide-python}`, with a dot. Every Quarto version reads this form as a code block for the extension. Older pages write `{pyodide-python}` without the dot; both forms give the same cell, labels, saved work and notebook download. Put the label and every option in `#|` lines at the top of the cell, not on the fence line.
 
 Students can edit every line and use Run to see the output. The task line tells feedback what the experiment is about. Ask students to predict the result, run the code, then explain what they would change.
 

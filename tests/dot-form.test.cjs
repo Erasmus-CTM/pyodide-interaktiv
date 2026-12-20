@@ -53,3 +53,33 @@ test('dot form, older form and a mix give identical cells, labels, storage ids a
   assert.deepEqual(rendered.mixed,rendered.bare,'a page may mix both forms');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+// With feedback on, the whole page is the same in every form, including an unlabelled cell
+// (its storage id comes from its source) and the feedback context and policy of each cell.
+test('with feedback on, the three forms render the same page, unlabelled cells included',{skip},()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qpy-dot-form-feedback-'));
+ const withUnlabelled=[...cells,'#| task: "Print half of the scale."\n#| feedback-policy: brief\nprint(scale / 2)\n'];
+ const make=forms=>'---\ntitle: forms\n---\n\n'+withUnlabelled.map((body,i)=>fence+forms[i]+'\n'+body+fence+'\n').join('\n');
+ const feedbackPages={
+  bare:make(withUnlabelled.map(()=>'{pyodide-python}')),
+  dotted:make(withUnlabelled.map(()=>'{.pyodide-python}')),
+  mixed:make(withUnlabelled.map((_,i)=>i%2?'{.pyodide-python}':'{pyodide-python}'))
+ };
+ try{
+  for(const name of ['pyodide-interaktiv','ctm-libs','ai-feedback'])fs.cpSync(
+   name==='ctm-libs'&&process.env.CTM_LIBS_EXTENSION?process.env.CTM_LIBS_EXTENSION:path.join(repo,'_extensions',name),
+   path.join(dir,'_extensions',name),{recursive:true});
+  fs.writeFileSync(path.join(dir,'policies.yml'),'ai-feedback:\n  policies:\n    brief:\n      max-words: 40\n');
+  fs.writeFileSync(path.join(dir,'_quarto.yml'),'project:\n  type: default\n  render: [bare.qmd, dotted.qmd, mixed.qmd]\nfilters: [pyodide-interaktiv]\nexecute:\n  enabled: false\nai-feedback:\n  policy-files: policies.yml\npyodide:\n  feedback: true\n');
+  for(const [name,body] of Object.entries(feedbackPages))fs.writeFileSync(path.join(dir,name+'.qmd'),body);
+  const render=spawnSync(quarto,['render'],{cwd:dir,encoding:'utf8',timeout:240000});
+  assert.equal(render.status,0,(render.stdout||'')+(render.stderr||'')+String(render.error||''));
+  const html=name=>fs.readFileSync(path.join(dir,name+'.html'),'utf8').replaceAll(name+'_files','PAGE_files');
+  const bare=html('bare');
+  const unlabelled=details(bare).find(cell=>!cell.options.label);
+  assert.match(String(unlabelled&&unlabelled.options['ctm-store-id']),/^cell:/,'an unlabelled cell is keyed by its source');
+  assert.match(bare,/brief/,'the page carries the cell\'s feedback policy');
+  assert.equal(html('dotted'),bare,'the dot form renders the same page');
+  assert.equal(html('mixed'),bare,'a mixed page renders the same page');
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

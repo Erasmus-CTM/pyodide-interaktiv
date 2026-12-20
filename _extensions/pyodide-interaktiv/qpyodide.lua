@@ -1754,6 +1754,14 @@ local function enablePyodideCodeCell(el)
     return el
   end
 
+  -- Only the dot form can carry an id on its fence line, and that id is not the cell's
+  -- label: the label and every option come from the `#|` lines. (Attributes are not
+  -- checked: the CTM filters add their own to every cell.)
+  if el.attr.identifier ~= "" then
+    quarto.log.warning("pyodide-interaktiv: the id #" .. el.attr.identifier .. " on a cell's fence line is not its label. "
+      .. "Write `#| label: " .. el.attr.identifier .. "` as the first line of the cell instead.")
+  end
+
   local cellCode, cellOptions = extractCodeBlockOptions(el)
 
   -- `eval: false` (cell-level `#|` override, cascading through Quarto's own
