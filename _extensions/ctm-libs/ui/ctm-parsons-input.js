@@ -53,6 +53,8 @@
     flipLabel: 'Switch layout',
     emptyAnswer: 'Tap or drag steps here', emptyColumn: 'Tap or drag items here', emptyCell: 'Tap or drag here',
     emptyAnswerDrag: 'Drag steps here', emptyColumnDrag: 'Drag items here', emptyCellDrag: 'Drag here',
+    emptyAnswerClick: 'Click or drag steps here', emptyColumnClick: 'Click or drag items here', emptyCellClick: 'Click or drag here',
+    availableHeaderClick: 'Click or drag from here:',
     selectedPool: function (i) { return 'Selected ' + i + '. Tap a column to place it.'; },
     selectedPoolCell: function (i) { return 'Selected ' + i + '. Tap an empty cell to place it.'; },
     selectedPlaced: function (i, l, p, c) { return sub('Selected {i}, position {p} of {c} in {l}. Use the buttons to move it.', { i: i, l: l, p: p, c: c }); },
@@ -274,7 +276,7 @@
       var history = [], pending = false, suppress = false;
       // layout (narrow below `narrowBelow` rem, 32 by default) and touch (tap to place)
       var win = doc.defaultView || root, narrow = false, narrowRem = typeof options.narrowBelow === 'number' && options.narrowBelow > 0 ? options.narrowBelow : 32;
-      var tapOption = options.tap === true || options.tap === false ? options.tap : 'auto', tapOn = false, touchSeen = false, kbd = false;
+      var tapOption = options.tap === true || options.tap === false ? options.tap : 'auto', tapOn = false, lastPointer = null, kbd = false;
       var sel = null, tools = null, downAt = null, quietUntil = 0, sizeTimer = null, observer = null, placeButtons = [];
       // What the learner sees changes with the input device (the help, the hints, the place buttons); that never happens between the pointer
       // going down and the click that ends the touch, or the page would move under the finger: it waits (hold, release).
@@ -392,7 +394,7 @@
       // With tap the pool's header says so too (unless the author wrote one)
       function setAvailHead() {
         if (spec.availableHeader !== undefined) return;
-        var text = say(tapOn ? 'availableHeaderTap' : 'availableHeader');
+        var text = say(tapOn ? 'availableHeaderTap' : tapOption === 'auto' ? 'availableHeaderClick' : 'availableHeader');
         if (availHead.getAttribute('data-shown') === text) return;
         availHead.textContent = ''; availHead.removeAttribute('data-text'); render(availHead, text, 'header');
         availHead.setAttribute('data-text', availHead.getAttribute('data-text') || availHead.textContent || text); availHead.setAttribute('data-shown', text);
@@ -782,8 +784,7 @@
         if (observer) { try { observer.disconnect(); } catch (error) { /* already gone */ } observer = null; }
       }
 
-      // --- touch: tap to place. Active for a coarse primary pointer, or once a touch pointer has been seen on the widget (a laptop with
-      // a touch screen); `tap: true` or `false` in the options forces it. A mouse never taps: the widget behaves as before.
+      // Click or tap to place. In auto mode the instructions follow the last pointer used on the widget.
       function coarsePointer() {
         try { return !!(win.matchMedia && win.matchMedia('(pointer: coarse)').matches); } catch (error) { return false; }
       }
@@ -792,8 +793,9 @@
       function applyView() {
         viewDirty = false;
         wrap.setAttribute('data-tap', tapOn ? 'true' : 'false');
+        wrap.toggleAttribute('data-click-placement', !tapOn && tapOption === 'auto');
         help.classList.toggle('ctm-parsons-help-hidden', tapOn && !kbd);
-        hints.forEach(function (h) { h.node.textContent = say(tapOn ? h.key : h.key + 'Drag'); });
+        hints.forEach(function (h) { h.node.textContent = say(tapOn ? h.key : h.key + (tapOption === 'auto' ? 'Click' : 'Drag')); });
         setAvailHead(); updatePlaceButtons();
       }
       function showView() { if (holding) viewDirty = true; else applyView(); }
@@ -816,10 +818,9 @@
         releaseTimer = win.setTimeout(release, 500);
       }
       function syncTap() {
-        var on = tapOption === true || (tapOption === 'auto' && (touchSeen || coarsePointer()));
+        var on = tapOption === true || (tapOption === 'auto' && (lastPointer === 'touch' || (lastPointer === null && coarsePointer())));
         if (on === tapOn) return;
         tapOn = on;
-        if (!on) clearSelection(true);
         showView();
       }
       function refuse() { announce(say('readonly')); }
@@ -835,7 +836,7 @@
       // The buttons of a column are there whenever tap is on (so selecting never moves the board); they can be used while an item is
       // selected, except the one of the column the item is already in.
       function updatePlaceButtons() {
-        placeButtons.forEach(function (button, c) { button.disabled = !tapOn || !sel || spec.readonly || sel.parentNode === usedLists[c][0]; });
+        placeButtons.forEach(function (button, c) { button.disabled = tapOption === false || !sel || spec.readonly || sel.parentNode === usedLists[c][0]; });
       }
       function addTools(li) {
         tools = el('div', 'ctm-parsons-tools', { role: 'group', 'aria-label': say('toolsLabel', textOf(li)) });
@@ -936,7 +937,7 @@
         var tool = node.closest('.ctm-parsons-tool'), place = node.closest('.ctm-parsons-place');
         if (tool && wrap.contains(tool)) { onTool(tool); return; }
         if (place && wrap.contains(place)) { tapTarget(usedLists[Number(place.getAttribute('data-column'))][0]); return; }
-        if (!tapOn || node.closest('.ctm-parsons-toolbar, .ctm-parsons-bin, .ctm-parsons-tools')) return;
+        if (tapOption === false || node.closest('.ctm-parsons-toolbar, .ctm-parsons-bin, .ctm-parsons-tools')) return;
         if (Date.now() < quietUntil) return; // the click that ends a drag
         if (event.detail > 0 && downAt && (Math.abs(event.clientX - downAt.x) > 10 || Math.abs(event.clientY - downAt.y) > 10)) return; // a drag, not a tap
         if (spec.readonly) { refuse(); return; }
@@ -949,8 +950,8 @@
         downAt = { x: event.clientX, y: event.clientY };
         hold();
         if (tapOption !== 'auto' || (event.pointerType !== 'touch' && event.pointerType !== 'mouse')) return;
-        touchSeen = event.pointerType === 'touch';
-        if (touchSeen) kbd = false;
+        lastPointer = event.pointerType;
+        if (lastPointer === 'touch') kbd = false;
         syncTap(); syncHelp();
       }, true);
       listen(doc, 'pointerup', releaseSoon, true); listen(doc, 'pointercancel', releaseSoon, true);

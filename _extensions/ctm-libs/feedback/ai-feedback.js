@@ -478,10 +478,15 @@
     const L = lang(options.uiLanguage);
     // The panel also shows error messages and the learner's correction note.
     output.classList.add(...NO_MATHJAX.split(' '));
-    let controller, disposed = false, quietCancellation = false;
-    let count = 0;
+    let controller, disposed = false, quietCancellation = false, kept = false;
+    let count = 0, uncount = null;  // uncount: takes back the hint of a reply that is still being typeset
     const counterKey = options.id ? 'ai-feedback-hints-v2|' + location.pathname + '|' + options.id : null;
     try { if (counterKey) count = Number(store('session')?.getItem(counterKey)) || 0; } catch {}
+    function setCount(value) {
+      count = value;
+      try { if (counterKey) { if (value) store('session')?.setItem(counterKey, String(value)); else store('session')?.removeItem(counterKey); } } catch {}
+    }
+    function abort(keepOutput) { controller?.abort(); if (!keepOutput) uncount?.(); uncount = null; }
     let policyFingerprint;
     // Correction state belongs to this uploaded submission, never browser storage.
     let lastFeedback = null, correctionUsed = false, correctionNote = '', revision = 0;
@@ -608,17 +613,18 @@
         }
       };
     }
-    async function run() {
+    async function run(event) {
       if (controller || disposed) return;
-      const original = trigger.textContent;
+      // The browser reports a click from the keyboard with detail 0.
+      const original = trigger.textContent, byKeyboard = event?.detail === 0 && document.activeElement === trigger;
       trigger.disabled = true; trigger.textContent = L.busy;
       output.replaceChildren(); output.setAttribute('aria-busy', 'true');
-      quietCancellation = false;
+      quietCancellation = kept = false;
       controller = new AbortController();
       const cancel = button(L.cancel); cancel.onclick = () => controller?.abort(); output.append(cancel);
       try {
         syncPolicy();
-        const hintLevel = count + 1, cfg = loadConfig();
+        const hintLevel = Math.min(count + 1, Math.max(1, options.maxHintLevel?.() ?? Infinity)), cfg = loadConfig();
         const request = await collect(hintLevel);
         if (controller.signal.aborted || disposed) throw new F.FeedbackError('ABORTED', L.cancelled);
         const snapshot = signature(request);
@@ -631,9 +637,20 @@
         if (controller.signal.aborted || disposed) throw new F.FeedbackError('ABORTED', L.cancelled);
         if (snapshot !== current) { output.textContent = L.stale; return; }
         output.replaceChildren();
+        // The student can read the feedback from here on, also while its formulas are still being typeset.
+        const delivered = () => {
+          if (request.feedback?.mode === 'hints') {
+            const before = count;
+            setCount(Math.min(hintLevel, request.feedback.steps.length)); uncount = () => setCount(before);
+            output.prepend(node('p', L.hint + ' ' + count, 'ai-feedback-hint'));
+          }
+          options.afterFeedback?.();
+        };
         if (reply.format === 'prompt') {
           output.append(node('p', L.prompt));
-          const pre = node('pre', reply.text, 'ai-feedback-prompt'); output.append(pre);
+          const pre = node('pre', reply.text, 'ai-feedback-prompt'); pre.tabIndex = 0; output.append(pre);  // it scrolls, also with the keys
+          // On slides these keys would also move the deck.
+          pre.addEventListener('keydown', event => { if (/^(Arrow|Page|Home$|End$| $)/.test(event.key)) event.stopPropagation(); });
           const images = F.normalizeRequest(request).attachments;
           if (images.length) {
             output.append(node('p', lang(options.uiLanguage).attachImages));
@@ -646,18 +663,17 @@
             }
             output.append(previews);
           }
-          const copy = button(L.copy); copy.onclick = async () => { try { await navigator.clipboard.writeText(reply.text); copy.textContent = L.copied; } catch { pre.setAttribute('tabindex', '0'); pre.focus(); } }; output.append(copy);
+          const copy = button(L.copy); copy.onclick = async () => { try { await navigator.clipboard.writeText(reply.text); copy.textContent = L.copied; } catch { pre.focus(); } }; output.append(copy);
+          delivered();
         } else {
           const body = node('div', undefined, 'ai-feedback-body ' + NO_MATHJAX);
           body.innerHTML = F.renderMarkdown(reply.text); output.append(body);
+          delivered();
           try { await F.typesetFeedback(body); }
           catch (error) { console.warn('ai-feedback: math typesetting unavailable; keeping readable TeX.', error); }
-          if (body.isConnected && !controller.signal.aborted) options.afterRender?.(body);
-        }
-        if (controller.signal.aborted || disposed) throw new F.FeedbackError('ABORTED', L.cancelled);
-        if (request.feedback?.mode === 'hints') {
-          count = Math.min(count + 1, request.feedback.steps.length); try { if (counterKey) store('session')?.setItem(counterKey, String(count)); } catch {}
-          output.prepend(node('p', L.hint + ' ' + Math.min(count, request.feedback.steps.length), 'ai-feedback-hint'));
+          if (controller.signal.aborted && kept) return;
+          if (controller.signal.aborted || disposed) throw new F.FeedbackError('ABORTED', L.cancelled);
+          if (body.isConnected) options.afterRender?.(body);
         }
         if (client && options.corrections && request.attachments?.some(a => a.role === 'response')) {
           lastFeedback = {signature: snapshot, level: hintLevel, previousLevel: request.feedback?.level || 1,
@@ -665,22 +681,35 @@
           showCorrection();
           options.onCorrectionAvailable?.();
         }
-
       } catch (e) {
         if (controller.signal.aborted && quietCancellation) { output.replaceChildren(); return; }
         output.textContent = errorText(e, L);
         if (e.code === 'CONFIGURATION') { const configure = button(L.settings); configure.onclick = openSettings; output.append(configure); }
-      } finally { controller = null; trigger.disabled = false; trigger.textContent = original; output.setAttribute('aria-busy', 'false'); }
-    }
-    trigger.addEventListener('click', run);
-    return { request: run, reset(reason = 'reset') {
-      clearCorrection();
-      quietCancellation = true; controller?.abort(); output.replaceChildren();
-      options.onReset?.();
-      if (reason !== 'run' || !options.integration || F.resolvePolicy(options.integration, options.uiLanguage, options.policyDefaults, undefined, options.policySelection)['reset-on-run']) {
-        count = 0; try { if (counterKey) store('session')?.removeItem(counterKey); } catch {}
+      } finally {
+        controller = uncount = null; trigger.disabled = false; trigger.textContent = original; output.setAttribute('aria-busy', 'false');
+        // A disabled button loses the focus. It goes back to a student who uses the keyboard and has not moved on. After a
+        // click it does not: the space bar would then ask again when the student wants to scroll.
+        if (byKeyboard && (!document.activeElement || document.activeElement === document.body)) trigger.focus({preventScroll: true});
       }
-    }, cancel({clearOutput = false} = {}) { quietCancellation ||= clearOutput; controller?.abort(); if (clearOutput) output.replaceChildren(); }, dispose() { disposed = true; controller?.abort(); trigger.removeEventListener('click', run); } };
+    }
+    // A held Enter key asks once.
+    const once = event => { if (event.repeat && event.key === 'Enter') event.preventDefault(); };
+    trigger.addEventListener('click', run); trigger.addEventListener('keydown', once);
+    // keepOutput: the feedback on the page and a request on its way stay; only the hints start again where the policy says so.
+    return { request: () => run(), reset(reason = 'reset', {keepOutput = false} = {}) {
+      if (!keepOutput) {
+        clearCorrection();
+        quietCancellation = true; abort(); output.replaceChildren();
+        options.onReset?.();
+      }
+      if (reason !== 'run' || !options.integration || F.resolvePolicy(options.integration, options.uiLanguage, options.policyDefaults, undefined, options.policySelection)['reset-on-run']) {
+        setCount(0); uncount = null;
+      }
+    }, cancel({clearOutput = false, keepOutput = false} = {}) {
+      // keepOutput: a reply that is on the page stays and counts as a hint, also while its formulas are still being typeset.
+      quietCancellation ||= clearOutput; kept = keepOutput && !!output.querySelector('.ai-feedback-body'); abort(kept);
+      if (clearOutput) output.replaceChildren();
+    }, dispose() { disposed = true; abort(); trigger.removeEventListener('click', run); trigger.removeEventListener('keydown', once); } };
   }
   function readFile(file) { return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error('Could not read image.')); reader.readAsDataURL(file); }); }
   function initActivity(el) {

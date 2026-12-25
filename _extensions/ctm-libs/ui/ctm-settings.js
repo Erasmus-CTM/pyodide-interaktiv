@@ -32,6 +32,8 @@
     dialog.addEventListener('close', () => {
       if (opener?.isConnected && (document.activeElement === document.body || dialog.contains(document.activeElement))) opener.focus({preventScroll: true});
     });
+    // On slides, a key in the dialog would also move the deck behind it.
+    dialog.addEventListener('keydown', event => event.stopPropagation());
     document.body.append(dialog);
     toolbar = document.createElement('div'); toolbar.className = 'ctm-settings-toolbar';
     gear = iconButton('⚙︎', text('settings', 'Settings'));

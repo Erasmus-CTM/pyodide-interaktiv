@@ -159,6 +159,10 @@ CTMLocales.add("parsons",
     "emptyColumnDrag": "Drag items here",
     "emptyCellDrag": "Drag here",
     "availableHeaderTap": "Tap or drag from here:",
+    "emptyAnswerClick": "Click or drag steps here",
+    "emptyColumnClick": "Click or drag items here",
+    "emptyCellClick": "Click or drag here",
+    "availableHeaderClick": "Click or drag from here:",
     "selectedPool": {
       "$args": [
         "item"
@@ -222,7 +226,7 @@ CTMLocales.add("parsons",
     }
   },
   "de": {
-    "usedHeader": "Ihre Lösung hier aufbauen:",
+    "usedHeader": "Baue hier deine Lösung auf:",
     "availableHeader": "Von hier ziehen:",
     "instructions": "Element mit der Tastatur verschieben: Mit Leertaste oder Eingabetaste aufnehmen, mit den Pfeiltasten bewegen, mit Leertaste oder Eingabetaste ablegen, mit Escape abbrechen. Entf gibt ein aufgenommenes oder markiertes Element zurück.",
     "itemRole": "verschiebbares Element",
@@ -369,6 +373,10 @@ CTMLocales.add("parsons",
     "emptyColumnDrag": "Elemente hierher ziehen",
     "emptyCellDrag": "Hierher ziehen",
     "availableHeaderTap": "Von hier antippen oder ziehen:",
+    "emptyAnswerClick": "Schritte anklicken oder hierher ziehen",
+    "emptyColumnClick": "Elemente anklicken oder hierher ziehen",
+    "emptyCellClick": "Anklicken oder hierher ziehen",
+    "availableHeaderClick": "Hier anklicken oder ziehen:",
     "selectedPool": {
       "$args": [
         "item"
@@ -579,6 +587,10 @@ CTMLocales.add("parsons",
     "emptyColumnDrag": "Dra elementer hit",
     "emptyCellDrag": "Dra hit",
     "availableHeaderTap": "Trykk eller dra herfra:",
+    "emptyAnswerClick": "Klikk eller dra steg hit",
+    "emptyColumnClick": "Klikk eller dra elementer hit",
+    "emptyCellClick": "Klikk eller dra hit",
+    "availableHeaderClick": "Klikk eller dra herfra:",
     "selectedPool": {
       "$args": [
         "item"
@@ -789,6 +801,10 @@ CTMLocales.add("parsons",
     "emptyColumnDrag": "Dra element hit",
     "emptyCellDrag": "Dra hit",
     "availableHeaderTap": "Trykk eller dra herfrå:",
+    "emptyAnswerClick": "Klikk eller dra steg hit",
+    "emptyColumnClick": "Klikk eller dra element hit",
+    "emptyCellClick": "Klikk eller dra hit",
+    "availableHeaderClick": "Klikk eller dra herfrå:",
     "selectedPool": {
       "$args": [
         "item"

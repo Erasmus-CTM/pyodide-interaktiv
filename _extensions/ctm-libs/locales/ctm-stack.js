@@ -669,7 +669,7 @@ CTMLocales.add("ctm-stack",
     "unapprovedVariant": "Nicht freigegeben",
     "variantProposal": "Vorgeschlagene Variante",
     "confirmNewVariant": "Die ausgefüllten Antworten durch eine neue Variante ersetzen?",
-    "savedVariantUnavailable": "Diese gespeicherte Variante ist nicht mehr verfügbar. Ihre bisherigen Antworten stehen unten. Wählen Sie eine neue Variante, um fortzufahren."
+    "savedVariantUnavailable": "Diese gespeicherte Variante ist nicht mehr verfügbar. Deine bisherigen Antworten stehen unten. Wähle eine neue Variante, um fortzufahren."
   },
   "sv": {
     "variantLabel": "Variant ",

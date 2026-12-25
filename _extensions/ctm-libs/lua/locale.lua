@@ -18,6 +18,7 @@ return function(ctm)
   local COMPONENTS = {
     ["math-exercise"] = {namespace = "math-exercise", section = "math-exercise", key = "lang"},
     ["py-exercise"] = {namespace = "py-exercise", section = "py-exercise", key = "lang"},
+    ["choice-exercise"] = {namespace = "choice-exercise", section = "choice-exercise", key = "lang"},
     ["ai-feedback"] = {namespace = "feedback", section = "ai-feedback", key = "ui-language"},
     ["ctm-stack"] = {namespace = "ctm-stack", section = "stack", key = "lang"},
     -- Reveals' titles and the lecture/reading switch (lua/ui.lua).
@@ -87,7 +88,7 @@ return function(ctm)
   end
 
   -- A component's interface language: its own option (math-exercise: lang,
-  -- py-exercise: lang; ai-feedback: ui-language), ctm-assessment: lang,
+  -- py-exercise: lang, choice-exercise: lang; ai-feedback: ui-language), ctm-assessment: lang,
   -- Quarto's lang, en; then the first language of that tag's chain that its
   -- catalogue supports.
   function M.resolve(component)

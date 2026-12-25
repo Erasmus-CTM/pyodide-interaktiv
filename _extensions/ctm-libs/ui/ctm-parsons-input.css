@@ -90,10 +90,14 @@
 .ctm-parsons-ghost .ctm-parsons-tools { visibility: hidden; } /* the room stays: nothing moves while a drag is under way */
 /* The buttons that place the selected item in a column are there whenever tap is on (disabled until an item is selected), so that selecting
    moves nothing. Their colours are the item's own (never the page's), so they read on any page in either colour scheme. */
+.ctm-parsons[data-click-placement] .ctm-parsons-place,
 .ctm-parsons[data-tap="true"] .ctm-parsons-place { display: block; width: 100%; min-height: 2.75rem; margin-top: 0.25rem; padding: 0.25rem 0.5rem; font: inherit; font-size: 0.875rem; cursor: pointer;
   border: 2px dashed var(--ctm-parsons-accent); border-radius: 0.375rem; background: var(--ctm-parsons-item-bg); color: var(--ctm-parsons-item-fg); overflow-wrap: anywhere; }
+.ctm-parsons[data-click-placement] .ctm-parsons-place[disabled],
 .ctm-parsons[data-tap="true"] .ctm-parsons-place[disabled] { cursor: default; border-color: var(--ctm-parsons-border); border-style: dotted; opacity: 0.6; }
 /* where the selected item can go: dashed outlines on the empty cells and, for a placed item, the available items (the columns have their buttons) */
+.ctm-parsons[data-click-placement][data-selecting] .ctm-parsons-cell.ctm-parsons-empty,
+.ctm-parsons[data-click-placement][data-selecting="placed"] .ctm-parsons-available,
 .ctm-parsons[data-tap="true"][data-selecting] .ctm-parsons-cell.ctm-parsons-empty,
 .ctm-parsons[data-tap="true"][data-selecting="placed"] .ctm-parsons-available { outline: 2px dashed var(--ctm-parsons-accent); outline-offset: 1px; }
 

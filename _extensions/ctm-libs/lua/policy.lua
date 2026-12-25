@@ -54,7 +54,7 @@ return function(ctm)
     if not rawget(_G, '__ctmLibsEndRan') then return end
     local message = 'ctm-libs-end.lua ran before ' .. what .. ' on this page. List it last, after every CTM filter, '
       .. 'as the package does (filters: [ctm-assessment] runs ctm-libs, jsxgraph, math-exercise, ctm-stack, '
-      .. 'py-exercise, pyodide-interaktiv, then ctm-libs-end.lua).'
+      .. 'py-exercise, choice-exercise, pyodide-interaktiv, then ctm-libs-end.lua).'
     if not ctm.feedback.enabled() then fail(message) end
     if not orderWarned then
       orderWarned = true

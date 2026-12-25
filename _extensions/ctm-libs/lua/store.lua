@@ -2,6 +2,15 @@
 return function(ctm)
   local M = {}
   local exercises, finalized, warned, runtimeSeen = {}, false, false, {}
+  local attributeOrder = {"data-ctm-component", "data-ctm-id", "data-ctm-runtime-id", "data-ctm-save", "data-ctm-source"}
+  local orderedAttributes = {__pairs = function(attributes)
+    local index = 0
+    return function()
+      index = index + 1
+      local key = attributeOrder[index]
+      if key then return key, attributes[key] end
+    end
+  end}
   local function escape(value)
     return tostring(value or ""):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;")
   end
@@ -84,11 +93,11 @@ return function(ctm)
       end
     end
     dependencies()
-    return {save = entry.save, attributes = {
+    return {save = entry.save, attributes = setmetatable({
       ["data-ctm-component"] = spec.component, ["data-ctm-id"] = id,
       ["data-ctm-runtime-id"] = entry.runtimeId,
       ["data-ctm-source"] = source, ["data-ctm-save"] = tostring(entry.save)
-    }}
+    }, orderedAttributes)}
   end
   function M.exercises() return exercises end
   local function messages()
@@ -102,6 +111,8 @@ return function(ctm)
     out.locale = ctm.locale.resolve("ui")
     return out
   end
+  -- The bar waits in a <template> next to the manifest, and ctm-store.js moves it into the settings dialog. As ordinary
+  -- content it got a slide of its own at the top of a deck, and the site search and listings took its text for the page's.
   local function bar(saving, export)
     local buttons = saving and {
       '<button type="button" data-ctm-save-toggle>' .. escape(text("saveOff")) .. '</button>'
@@ -111,9 +122,9 @@ return function(ctm)
       buttons[#buttons + 1] = '<button type="button" data-ctm-clear-page>' .. escape(text("clearPage")) .. '</button>'
       buttons[#buttons + 1] = '<button type="button" data-ctm-clear-course>' .. escape(text("clearCourse")) .. '</button>'
     end
-    return pandoc.RawBlock("html", '<!--ctm-save-generated--><div class="ctm-save-bar" role="region" aria-label="'
+    return '<template class="ctm-save-holder"><div class="ctm-save-bar" role="region" aria-label="'
       .. escape(text(saving and "savingLabel" or "exportTitle")) .. '" hidden><p class="ctm-save-notice">' .. escape(text(saving and "savingNotice" or "savingDisabled")) .. '</p><div class="ctm-save-actions">'
-      .. table.concat(buttons, "\n") .. '</div><span class="ctm-save-status" role="status" aria-live="polite"></span></div>')
+      .. table.concat(buttons, "\n") .. '</div><span class="ctm-save-status" role="status" aria-live="polite"></span></div></template>'
   end
   function M.finalize(doc)
     -- The umbrella knows every component has finished. Standalone components
@@ -137,7 +148,34 @@ return function(ctm)
       elseif seen[entry.id] then duplicates[entry.id] = true
       else seen[entry.id] = true end
     end
-    for id in pairs(duplicates) do warnings[#warnings + 1] = id .. " (duplicate label)" end
+    local labels = {}
+    for id in pairs(duplicates) do labels[#labels + 1] = id end
+    table.sort(labels)
+    for _, id in ipairs(labels) do warnings[#warnings + 1] = id .. " (duplicate label)" end
+    if #labels > 0 then
+      local disabled = {}
+      for _, entry in ipairs(exercises) do
+        if duplicates[entry.id] then disabled[entry.runtimeId] = true end
+      end
+      -- An earlier component can already have written its exercise when a
+      -- later component registers the same label. Match the rendered root by
+      -- its unique runtime id, which the manifest uses for progress too.
+      doc.blocks = doc.blocks:walk({
+        Div = function(div)
+          if disabled[div.attributes["data-ctm-runtime-id"]] then
+            div.attributes["data-ctm-save"] = "false"
+            return div
+          end
+        end,
+        RawBlock = function(block)
+          if block.format ~= "html" then return end
+          block.text = block.text:gsub('(<[%a]+[^<>]- data%-ctm%-runtime%-id="([%w-]+)"[^<>]*>)', function(tag, runtimeId)
+            if disabled[runtimeId] then return (tag:gsub(' data%-ctm%-save="true"', ' data-ctm-save="false"')) end
+          end)
+          return block
+        end,
+      })
+    end
     if #warnings > 0 and not warned then
       warned = true
       quarto.log.warning("Saved answers: not saved on " .. ctm.source.pageName() .. ": " .. table.concat(warnings, ", ") .. ". Add unique exercise labels.")
@@ -150,15 +188,10 @@ return function(ctm)
     -- JSON is data, never executable script. Escape '<' so author text cannot
     -- terminate the script element, including titles and storage-key.
     local json = quarto.json.encode(manifest):gsub("<", "\\u003c"):gsub(">", "\\u003e"):gsub("&", "\\u0026")
-    local blocks = pandoc.Blocks({})
-    for _, block in ipairs(doc.blocks) do
-      if not (block.t == "RawBlock" and block.text:find("<!--ctm-save-generated-->", 1, true)) then blocks:insert(block) end
-    end
-    local position = 1
-    if blocks[1] and blocks[1].t == "RawBlock" and blocks[1].text:find('class="ctm%-modes"') then position = 2 end
-    if saving or export then blocks:insert(position, bar(saving, export)) end
-    blocks:insert(pandoc.RawBlock("html", '<!--ctm-save-generated--><script type="application/json" id="ctm-store-manifest">' .. json .. '</script>'))
-    doc.blocks = blocks
+    local mark = "<!--ctm-save-generated-->"
+    local parts = {mark .. '<script type="application/json" id="ctm-store-manifest">' .. json .. '</script>'}
+    if saving or export then table.insert(parts, 1, mark .. bar(saving, export)) end
+    doc = ctm.layout.tail(doc, mark, parts)
     finalized = true
     return doc
   end

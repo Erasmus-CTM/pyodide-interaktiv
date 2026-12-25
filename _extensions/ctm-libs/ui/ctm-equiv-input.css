@@ -2,16 +2,16 @@
  * Colours are custom properties on .ctm-equiv: a host (or a dark theme) overrides them. State is never shown by colour alone: a mark (a tick,
  * a cross, a quotation mark) and a visually hidden word go with the colour. */
 .ctm-equiv {
-  --ctm-equiv-border: #6b7686; --ctm-equiv-surface: rgba(127, 140, 160, 0.10); --ctm-equiv-input-bg: #fff; --ctm-equiv-input-fg: #1b1f24;
-  --ctm-equiv-accent: #0b5cad; --ctm-equiv-focus: #b25400; --ctm-equiv-ok: #1a7f37; --ctm-equiv-bad: #b3261e; --ctm-equiv-muted: #4a5568;
+  --ctm-equiv-surface: rgba(127, 140, 160, 0.10);
+  --ctm-equiv-input-bg: var(--bs-body-bg, Canvas); --ctm-equiv-input-fg: var(--bs-body-color, CanvasText);
+  --ctm-equiv-border: color-mix(in srgb, var(--ctm-equiv-input-fg) 65%, var(--ctm-equiv-input-bg));
+  --ctm-equiv-muted: color-mix(in srgb, var(--ctm-equiv-input-fg) 85%, var(--ctm-equiv-input-bg));
+  --ctm-equiv-accent: color-mix(in srgb, var(--ctm-equiv-input-fg) 70%, #0b5cad);
+  --ctm-equiv-focus: color-mix(in srgb, var(--ctm-equiv-input-fg) 70%, #b25400);
+  --ctm-equiv-ok: color-mix(in srgb, var(--ctm-equiv-input-fg) 70%, #1a7f37);
+  --ctm-equiv-bad: color-mix(in srgb, var(--ctm-equiv-input-fg) 70%, #b3261e);
   box-sizing: border-box; position: relative; max-width: 100%; width: 100%; container-type: inline-size; touch-action: manipulation;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .ctm-equiv { --ctm-equiv-input-bg: #232a33; --ctm-equiv-input-fg: #e8ecf1; --ctm-equiv-border: #8a94a3; --ctm-equiv-accent: #6cb2ff;
-    --ctm-equiv-focus: #ffb454; --ctm-equiv-ok: #56d364; --ctm-equiv-bad: #ff7b72; --ctm-equiv-muted: #b4bdc9; }
-}
-:root[data-theme="dark"] .ctm-equiv { --ctm-equiv-input-bg: #232a33; --ctm-equiv-input-fg: #e8ecf1; --ctm-equiv-border: #8a94a3; --ctm-equiv-accent: #6cb2ff;
-  --ctm-equiv-focus: #ffb454; --ctm-equiv-ok: #56d364; --ctm-equiv-bad: #ff7b72; --ctm-equiv-muted: #b4bdc9; }
 .ctm-equiv *, .ctm-equiv *::before, .ctm-equiv *::after { box-sizing: border-box; }
 .ctm-equiv-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 .ctm-equiv-help { font-size: 0.875rem; margin: 0 0 0.5rem; color: var(--ctm-equiv-muted); }
