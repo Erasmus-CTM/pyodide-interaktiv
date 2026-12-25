@@ -90,6 +90,10 @@ jobs:
         env:
           BROWSER: ${{ matrix.browser }}
         run: node tests/browser/plot-focus.mjs
+      - name: Check settings gear contrast in dark themes
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: node tests/browser/theme-contrast.mjs
 
   # Which Pyodide packages a page fetches, and when (preload-packages: auto, true, false; the safety net for an import
   # the page's code does not show; a local-assets build): real pages in Chromium with real Pyodide. The files come

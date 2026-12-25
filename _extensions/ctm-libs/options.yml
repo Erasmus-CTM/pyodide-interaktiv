@@ -18,14 +18,14 @@ options:
   - key: lang
     where: settings
     section: ctm-assessment
-    also-in: [math-exercise, py-exercise, stack, pyodide]
+    also-in: [math-exercise, py-exercise, choice-exercise, stack, pyodide]
     type: string
     description: Language of buttons and messages, such as en, de or nb. Without it, the page's language is used. A form such as de-CH uses de, nn uses nb where Nynorsk is missing, and other languages without a translation use English.
     example: "lang: nb"
   - key: save
     where: settings
     section: ctm-assessment
-    also-in: [math-exercise, py-exercise, stack, pyodide]
+    also-in: [math-exercise, py-exercise, choice-exercise, stack, pyodide]
     type: choice
     values: [answers, none]
     default: answers
@@ -98,7 +98,7 @@ options:
     section: ctm-assessment
     type: boolean
     default: false
-    description: Turns every warning that a CTM filter raises through quarto.log.warning into an error, so the render stops. Unknown keys are reported under ai-feedback, ctm-assessment and math-exercise, and under py-exercise, stack and pyodide when the component lists its keys.
+    description: Turns every warning that a CTM filter raises through quarto.log.warning into an error, so the render stops. Unknown keys are reported under ai-feedback, ctm-assessment and math-exercise, and under py-exercise, choice-exercise, stack and pyodide when the component lists its keys.
     example: "strict: true"
   - key: csp
     where: settings

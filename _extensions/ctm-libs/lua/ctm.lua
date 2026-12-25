@@ -123,7 +123,9 @@ end
 -- ctm.assets.origins, the math-exercise texts hintEulerE, hintMissingTimes
 -- and resForbiddenCall, and the py-exercise texts msgCheckValue, msgCheckNone
 -- and msgCheckShape.
-local ctm = {dir = dir, version = manifestVersion(dir), api = 5}
+-- 6: the settings section, catalogue and feedback policy of choice-exercise,
+-- which counts in quizzes and progress.
+local ctm = {dir = dir, version = manifestVersion(dir), api = 7}
 ctm.fail = fail
 
 -- Absolute path of a file of this installation.
@@ -149,7 +151,12 @@ end})
 -- the <details> scopes they become.
 function ctm.filters()
   local filters = {
-    {Meta = function(meta) ctm.settings.load(meta); ctm.csp.use(); return ctm.assets.prepare(meta) end},
+    {Meta = function(meta)
+      ctm.settings.load(meta)
+      if not quarto.doc.is_format("html:js") then ctm.settings.entry("ctm-assessment", "strict") end
+      ctm.csp.use()
+      return ctm.assets.prepare(meta)
+    end},
     {Callout = function(c) return ctm.feedback.markCallout(c) end},
   }
   for _, pass in ipairs(ctm.ui.passes()) do filters[#filters + 1] = pass end

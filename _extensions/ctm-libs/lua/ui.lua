@@ -326,6 +326,31 @@ return function(ctm)
     end
   end
 
+  -- Insert `block` below the heading of the first slide that students see, also when that slide stands in a Div or in
+  -- conditional content (Quarto has emptied what this format leaves out). False: the deck starts with a slide without one.
+  local function belowHeading(blocks, block, found)
+    for i, b in ipairs(blocks) do
+      if b.t == "Header" then
+        if b.attributes.visibility ~= "hidden" and b.attributes["data-visibility"] ~= "hidden" then
+          blocks:insert(i + 1, block)
+          return true
+        end
+        found.hidden = true
+      elseif b.t == "Div" then
+        local inner = b.content
+        if belowHeading(inner, block, found) then
+          b.content = inner
+          blocks[i] = b
+          return true
+        end
+      elseif b.t ~= "RawBlock" and not found.hidden then  -- a style or an HTML comment is nothing to stop at
+        found.text = true
+      end
+      if found.text then return false end
+    end
+    return false
+  end
+
   -- Pass 2: the switch, the lint and the page's dependencies (once per page).
   function M.page(doc)
     if doc.meta["ctm-ui-prepared"] then return doc end
@@ -348,7 +373,14 @@ return function(ctm)
       end
       return {}
     end})
-    if block and not placed then doc.blocks:insert(1, block) end
+    if block and not placed then
+      -- In a deck, content above the first heading is a slide of its own: the switch goes below that heading.
+      -- A deck that hides every slide has no place for it.
+      local blocks, found = doc.blocks, {}
+      local done = quarto.format.isRevealJsOutput() and belowHeading(blocks, block, found)
+      if not done and not found.hidden then blocks:insert(1, block) end
+      doc.blocks = blocks
+    end
     if ctm.settings.bool("ctm-assessment", "markdown-lint", {default = false}) and html() then lint(doc.meta) end
     if quarto.doc.is_format("html") then
       local scripts = quarto.doc.is_format("html:js")

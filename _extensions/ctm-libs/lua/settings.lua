@@ -1,5 +1,5 @@
 -- CTM settings, key by key (F-79): every CTM section (ai-feedback,
--- ctm-assessment, math-exercise, py-exercise, pyodide, stack) is read by read-settings.ts
+-- ctm-assessment, math-exercise, py-exercise, choice-exercise, pyodide, stack) is read by read-settings.ts
 -- from _quarto.yml, the profiles, _quarto.yml.local, the _metadata.yml files
 -- and the page, plus Quarto's merged metadata, so a page that sets one key of
 -- a section keeps the project's other keys.
@@ -13,8 +13,8 @@
 -- opts.shared: fall back to ctm-assessment.<key> (stop-after, lang); a
 -- component's own spelling wins at any level. opts.default: value when unset.
 --
--- The reader runs once per page, on the first value asked for, and only on
--- HTML pages whose metadata has a CTM section: without one, no level sets a
+-- The reader runs once per page, on the first value asked for, on
+-- pages whose metadata has a CTM section: without one, no level sets a
 -- CTM key (Quarto merges every level into the page's metadata), and every
 -- value is its default.
 return function(ctm)
@@ -22,7 +22,7 @@ return function(ctm)
 
   -- pyodide: pyodide-interaktiv's options (step 3); it reads them on HTML
   -- pages only, and `meta.pyodide` as before in other formats.
-  M.SECTIONS = {"ai-feedback", "ctm-assessment", "math-exercise", "py-exercise", "pyodide", "stack"}
+  M.SECTIONS = {"ai-feedback", "ctm-assessment", "math-exercise", "py-exercise", "choice-exercise", "pyodide", "stack"}
   local EMPTY_POLICIES = '{"layers":[],"pageLayers":[]}'
 
   local pageMeta = nil
@@ -131,10 +131,6 @@ return function(ctm)
 
   local function read()
     if result then return result end
-    if not quarto.doc.is_format("html") then
-      result = {settings = {}, policies = EMPTY_POLICIES, policyNames = {}}
-      return result
-    end
     assert(pageMeta, "ctm-libs: a CTM setting was read before ctm.settings.load(meta) on this page. "
       .. "Every CTM filter calls ctm.settings.load (or ctm.feedback.prepare) first.")
     if hasSection(pageMeta) then
@@ -276,12 +272,14 @@ return function(ctm)
 
   -- The keys every component section takes besides its own (read-settings.ts: SHARED_KEYS).
   local SHARED_KEYS = {"stop-after", "lang", "save"}
+  -- A choice question is checked at once, so there is nothing to stop.
+  local INSTANT = {["choice-exercise"] = true}
   -- The sections whose unknown keys read-settings.ts reports itself.
   local CHECKED = {["ai-feedback"] = true, ["ctm-assessment"] = true, ["math-exercise"] = true}
   local reported = {}
 
-  -- ctm.settings.declare(section, keys): the component that owns `section` (py-exercise, stack or
-  -- pyodide) names the keys it reads there, besides the shared ones. Every other key written under that
+  -- ctm.settings.declare(section, keys): the component that owns `section` (py-exercise,
+  -- choice-exercise, stack or pyodide) names the keys it reads there, besides the shared ones. Every other key written under that
   -- section, at any level, warns once that it is ignored, so a misspelt option stops a strict build.
   -- Nothing is checked in a section whose component declares nothing. Returns the unknown keys, sorted.
   function M.declare(section, keys)
@@ -291,7 +289,7 @@ return function(ctm)
       for _, name in ipairs(M.SECTIONS) do if name == section then allowed = true end end
     end
     if not allowed then
-      ctm.fail("ctm-libs: ctm.settings.declare takes the section py-exercise, stack or pyodide (found "
+      ctm.fail("ctm-libs: ctm.settings.declare takes the section py-exercise, choice-exercise, stack or pyodide (found "
         .. tostring(section) .. "); ctm-libs checks the keys of ai-feedback, ctm-assessment and math-exercise itself.")
     end
     if type(keys) ~= "table" then
@@ -301,7 +299,7 @@ return function(ctm)
     for _, list in ipairs({SHARED_KEYS, keys}) do
       for _, key in ipairs(list) do
         key = tostring(key)
-        if not isKnown[key] then isKnown[key] = true; known[#known + 1] = key end
+        if not isKnown[key] and not (INSTANT[section] and key == "stop-after") then isKnown[key] = true; known[#known + 1] = key end
       end
     end
     local written = read().keys

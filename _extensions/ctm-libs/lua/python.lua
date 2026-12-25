@@ -176,11 +176,7 @@ return function(ctm)
   function M.finalize(doc)
     if rawget(_G, "__ctmLibsEnd") and not rawget(_G, "__ctmLibsEndRan") then return doc end
     if not quarto.doc.is_format("html:js") then return doc end
-    local blocks = pandoc.Blocks({})
-    for _, block in ipairs(doc.blocks) do
-      if not (block.t == "RawBlock" and block.text:find(MARKER, 1, true)) then blocks:insert(block) end
-    end
-    local list = M.packages()
+    local parts, list = {}, M.packages()
     if #list > 0 then
       local byGroup = {}
       for name in pairs(groups) do
@@ -191,10 +187,9 @@ return function(ctm)
       if next(byGroup) then data.groups = byGroup end
       local json = quarto.json.encode(data)
         :gsub("<", "\\u003c"):gsub(">", "\\u003e"):gsub("&", "\\u0026")
-      blocks:insert(pandoc.RawBlock("html", MARKER .. '<script type="application/json" id="ctm-python-preload">' .. json .. "</script>"))
+      parts[1] = MARKER .. '<script type="application/json" id="ctm-python-preload">' .. json .. "</script>"
     end
-    doc.blocks = blocks
-    return doc
+    return ctm.layout.tail(doc, MARKER, parts)
   end
 
   return M

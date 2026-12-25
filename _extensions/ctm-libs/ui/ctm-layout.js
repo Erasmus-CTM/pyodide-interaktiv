@@ -52,6 +52,63 @@
     };
   }
 
+  var EXERCISE = ':is([data-ctm-component], .ai-feedback-activity, [id^="qpyodide-insertion-location"])';
+
+  // reveal.js gives the only picture of a slide the room that the rest leaves. Next to a long exercise that is none, so the
+  // picture keeps some and the slide scrolls.
+  function keepPictures() {
+    var config = root.Reveal.getConfig(), least = .2 * config.height;
+    function keep(picture) {
+      if (!(parseFloat(picture.style.height) < least)) return;
+      var width = picture.naturalWidth || picture.videoWidth, height = picture.naturalHeight || picture.videoHeight;
+      var scale = width && height ? Math.min(config.width / width, least / height) : 0;
+      var size = [scale ? width * scale : config.width, scale ? height * scale : least].map(Math.round);
+      if (parseFloat(picture.style.height) === size[1]) return;  // a wide picture is lower than that
+      picture.style.width = size[0] + 'px';
+      picture.style.height = size[1] + 'px';
+    }
+    // reveal.js does not tell each time that it has laid out the slides.
+    var observer = new root.MutationObserver(function (changes) { changes.forEach(function (change) { keep(change.target); }); });
+    document.querySelectorAll('.reveal .slides section:has(' + EXERCISE + ') > :is(.r-stretch, .stretch)').forEach(function (picture) {
+      observer.observe(picture, {attributes: true, attributeFilter: ['style']});
+      keep(picture);
+    });
+  }
+
+  // reveal.js listens to the keys of the whole page, and Space goes to the next slide. A key that an exercise has used, and
+  // Space on a button of one, are not for the slides. The other keys still move them, also after a click on a button.
+  function keepKeys() {
+    var config = root.Reveal.getConfig(), before = config.keyboardCondition;
+    if (before === 'focused') return;
+    config.keyboardCondition = function (event) {
+      var target = event.target;
+      if (target && target.closest && target.closest(EXERCISE + ', .ctm-settings-toolbar, .ctm-modes, .ctm-reveal') &&
+          (event.defaultPrevented || target.matches('select') || (event.key === ' ' && target.closest('button, summary, [role="button"]')))) return false;
+      return typeof before === 'function' ? before(event) : true;
+    };
+  }
+
+  // reveal.js places a slide once. When an exercise on it grows, for example with an explanation, it has to do so again.
+  function followSlides() {
+    var deck = root.Reveal;
+    if (typeof root.ResizeObserver !== 'function' || !document.querySelector('.reveal .slides')) return;
+    if (!deck || !deck.isReady) {
+      // Its script can stand below the exercises.
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', followSlides, {once: true});
+      return;
+    }
+    function start() {
+      var layout = task(function () { deck.layout(); });
+      var observer = new root.ResizeObserver(layout.schedule);
+      document.querySelectorAll('.reveal .slides ' + EXERCISE).forEach(function (exercise) { observer.observe(exercise); });
+      keepPictures();
+      keepKeys();
+    }
+    if (deck.isReady()) start();
+    else deck.on('ready', start);
+  }
+  ready(followSlides);
+
   // Supported Monaco explicit-layout integration. Components retain editor
   // options/model ownership; this owns only fitting and resize observation.
   // Bind during editor construction, outside ResizeObserver delivery.

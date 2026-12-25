@@ -459,6 +459,10 @@ body.quarto-dark .qpyodide-toolbar-editable {
   color: var(--bs-body-color, #dee2e6);
 }
 
+body.quarto-dark .qpyodide-editor-toolbar .qpyodide-feedback-gear {
+  color: var(--bs-body-color, #dee2e6);
+}
+
 body.quarto-dark .qpyodide-readonly-label {
   opacity: 1;
   color: var(--bs-emphasis-color, #ffffff);
@@ -596,6 +600,9 @@ body.quarto-dark .qpyodide-feedback-help {
   }
   body:not(.quarto-light) .qpyodide-toolbar-editable {
     background-color: color-mix(in srgb, var(--bs-success, #198754) 35%, var(--bs-secondary-bg, #343a40));
+    color: var(--bs-body-color, #dee2e6);
+  }
+  body:not(.quarto-light) .qpyodide-editor-toolbar .qpyodide-feedback-gear {
     color: var(--bs-body-color, #dee2e6);
   }
   body:not(.quarto-light) .qpyodide-readonly-label {

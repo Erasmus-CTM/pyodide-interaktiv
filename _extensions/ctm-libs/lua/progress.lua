@@ -142,7 +142,7 @@ return function(ctm)
   function M.finalize(exercises)
     local counts = {}
     for _, e in ipairs(exercises) do
-      if (e.component == "math-exercise" or e.component == "py-exercise") and e.quiz then
+      if (e.component == "math-exercise" or e.component == "py-exercise" or e.component == "choice-exercise") and e.quiz then
         counts[e.quiz] = (counts[e.quiz] or 0) + 1
       end
     end

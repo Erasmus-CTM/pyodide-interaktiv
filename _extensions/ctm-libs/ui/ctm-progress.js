@@ -17,7 +17,7 @@
     const identity = e => typeof e.runtimeId === "string" && e.runtimeId ? e.runtimeId : e.id;
     const key = e => JSON.stringify([e.component, identity(e)]);
     const exercises = (manifest.exercises || []).filter(e =>
-      (e.component === "math-exercise" || e.component === "py-exercise") && typeof identity(e) === "string" && identity(e));
+      (e.component === "math-exercise" || e.component === "py-exercise" || e.component === "choice-exercise") && typeof identity(e) === "string" && identity(e));
     const duplicates = new Set(), seen = new Set();
     // Labels are page-wide DOM identities, including across components.
     for (const e of manifest.exercises || []) {

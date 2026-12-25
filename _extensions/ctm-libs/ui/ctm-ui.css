@@ -57,7 +57,7 @@ details.ctm-reveal.solution {
   border-left-color: var(--ctm-reveal-solution-border);
   background: var(--ctm-reveal-solution-background);
 }
-details.ctm-reveal > summary { cursor: pointer; font-weight: 600; }
+details.ctm-reveal > summary { cursor: pointer; font-weight: 600; color: inherit; }
 details.ctm-reveal[open] > summary { margin-bottom: 0.8rem; }
 details.ctm-reveal > summary:focus-visible {
   outline: 3px solid var(--ctm-reveal-focus);
@@ -86,6 +86,11 @@ details.ctm-reveal.details > summary::before {
 }
 details.ctm-reveal.details[open] > summary::before { transform: rotate(45deg); }
 .ctm-reveal-body > :last-child { margin-bottom: 0; }
+
+.btn-primary:is(.math-check-btn, .choice-exercise-check, .py-exercise-check) {
+  --bs-btn-bg: var(--bs-btn-hover-bg, #2354a5);
+  --bs-btn-border-color: var(--bs-btn-hover-border-color, #2354a5);
+}
 
 /* The lecture/reading switch (hidden until ui/ctm-reveal.js runs). */
 .ctm-modes {
@@ -146,7 +151,6 @@ details.ctm-reveal.details[open] > summary::before { transform: rotate(45deg); }
 }
 .ctm-save-status {display:block;margin-top:.5rem;}
 .ctm-save-status:empty {margin:0;}
-.ctm-progress ol {display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;padding-left:0;}
 .ctm-progress-outdated, .ctm-saved-result {opacity:.65;}
 .ctm-export-view textarea, .ctm-copy-dialog textarea {display:block;box-sizing:border-box;width:100%;margin-top:1rem;font-family:monospace;}
 .ctm-copy-dialog {width:min(90vw,55rem);}
@@ -179,17 +183,45 @@ details.ctm-reveal.details[open] > summary::before { transform: rotate(45deg); }
 .ctm-settings .ai-feedback-settings-grid input,.ctm-settings .ai-feedback-settings-grid select {box-sizing:border-box;min-width:0;}
 .ctm-settings .ai-feedback-notice {color:inherit;}
 
-/* Number-only question tiles. Credit fills bottom-up without changing text contrast. */
-.ctm-quiz-rail {width:100%;max-width:10rem;max-height:65dvh;overflow:auto;padding:.35rem;scrollbar-width:thin;}
+/* A neutral tile also covers edited answers waiting for a new check. */
+.ctm-quiz-rail {box-sizing:border-box;width:100%;max-height:65dvh;overflow:auto;padding:.35rem;scrollbar-width:thin;}
 .ctm-quiz-rail-fixed {position:fixed;top:6rem;width:10rem;z-index:10;}
 .ctm-quiz-rail .ctm-progress {margin:0 0 .75rem;padding:0;border:0;background:none;}
-.ctm-progress ol {display:grid;grid-template-columns:repeat(3,44px);gap:4px;margin:0;list-style:none;padding:0;}
+.ctm-progress ol {display:flex;flex-wrap:wrap;gap:4px;margin:0;list-style:none;padding:0;}
 .ctm-progress li {margin:0;padding:0;}
-.ctm-progress button.ctm-question-tile {position:relative;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:36px;height:36px;min-width:0;padding:0;margin:4px;border:1px solid currentColor;border-radius:3px;font:inherit;font-size:.875rem;font-weight:700;color:var(--bs-body-color,CanvasText);background:linear-gradient(to top,color-mix(in srgb,currentColor 24%,transparent) var(--ctm-credit,0%),transparent var(--ctm-credit,0%));cursor:pointer;}
+.ctm-progress button.ctm-question-tile {position:relative;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:36px;height:36px;min-width:0;padding:0;margin:4px;border:1px solid currentColor;border-radius:3px;font:inherit;font-size:.875rem;font-weight:700;color:var(--bs-body-color,CanvasText);cursor:pointer;}
+@media (forced-colors:none) {
+  .ctm-progress button.ctm-question-tile {
+    color: #17212d;
+    background: var(--ctm-progress-grey, #e6e9ed);
+  }
+  .ctm-progress button[data-status="wrong"]:not(.ctm-progress-outdated) {
+    background: var(--ctm-progress-red, #ffb4af);
+  }
+  .ctm-progress button[data-status="partial"]:not(.ctm-progress-outdated) {
+    /* The height of the darker band is the fraction earned. */
+    background: linear-gradient(to top, var(--ctm-progress-yellow, #f4be22) var(--ctm-credit),
+                                        var(--ctm-progress-pale-yellow, #fff4bb) var(--ctm-credit));
+  }
+  .ctm-question-tile[data-status="partial"]:not(.ctm-progress-outdated)::after {
+    content:"";
+    position:absolute;
+    bottom:0;
+    left:1px;
+    width:3px;
+    height:var(--ctm-credit);
+    min-height:1px;
+    background:currentColor;
+  }
+  .ctm-progress button[data-status="correct"]:not(.ctm-progress-outdated) {
+    background: var(--ctm-progress-green, #8ddbb1);
+  }
+}
 .ctm-question-tile::before {content:"";position:absolute;inset:-5px;}
 .ctm-question-tile[data-status="answered"]::after {content:"";position:absolute;right:2px;top:2px;width:5px;height:5px;border-radius:50%;background:currentColor;}
-.ctm-question-tile[data-status="wrong"]::after {content:"×";position:absolute;right:1px;top:-4px;font-size:13px;}
-.ctm-progress button[aria-current="step"] {outline:2px solid currentColor;outline-offset:2px;}
+.ctm-question-tile[data-status="correct"]:not(.ctm-progress-outdated)::after {content:"✓";position:absolute;right:0;top:-4px;font-size:12px;}
+.ctm-question-tile[data-status="wrong"]:not(.ctm-progress-outdated)::after {content:"×";position:absolute;right:1px;top:-4px;font-size:13px;}
+.ctm-progress button[aria-current="step"] {outline:2px solid var(--bs-body-color,CanvasText);outline-offset:2px;}
 .ctm-progress button:focus-visible {outline:3px solid var(--ctm-reveal-focus);outline-offset:3px;}
 .ctm-progress button.ctm-progress-outdated {opacity:1;border-style:dashed;}
 .ctm-questions-toggle {position:fixed;right:1rem;bottom:calc(1rem + env(safe-area-inset-bottom,0px));z-index:100;box-shadow:0 2px 8px rgb(0 0 0 / .12);}
@@ -203,8 +235,7 @@ details.ctm-reveal.details[open] > summary::before { transform: rotate(45deg); }
 }
 @media (forced-colors:active) {
   .ctm-progress button.ctm-question-tile {background:Canvas;color:CanvasText;}
-  .ctm-question-tile[data-status="partial"]::after {content:"½";position:absolute;right:0;top:-4px;font-size:12px;}
-  .ctm-question-tile[data-status="correct"]::after {content:"✓";position:absolute;right:0;top:-4px;font-size:12px;}
+  .ctm-question-tile[data-status="partial"]:not(.ctm-progress-outdated)::after {content:"½";position:absolute;right:0;top:-4px;font-size:12px;}
 }
 @media print {
   .ctm-settings-toolbar,.ctm-settings,.ctm-quiz-rail,.ctm-questions-toggle,.ctm-questions-dialog {display:none!important;}
@@ -250,3 +281,25 @@ button.ctm-version-switch:focus-visible { outline: 3px solid currentColor; outli
     min-block-size: 44px;
   }
 }
+/* An exercise is often taller than a slide. The slide then goes down to the edge of the window and scrolls, so that the
+   buttons can be reached. reveal.js sets the variables; the slide stands in the middle of the window. */
+.reveal:not(.overview) .slides section:not(.stack):has([data-ctm-component], .ai-feedback-activity, [id^="qpyodide-insertion-location"]) {
+  height: auto; max-height: calc(50% + var(--viewport-height) / 2 / var(--slide-scale)); overflow-y: auto;
+}
+/* Not with a picture that fills the slide: reveal.js measures what the rest needs. */
+.reveal:not(.overview) .slides section:not(.stack, .center, :has(> .r-stretch, > .stretch)):has([data-ctm-component], .ai-feedback-activity, [id^="qpyodide-insertion-location"]) { min-height: 100%; }
+/* On a narrow phone reveal.js puts the slides below each other, each on a page of the height of the window. */
+.reveal-viewport.reveal-scroll .scroll-page section:not(.stack):has([data-ctm-component], .ai-feedback-activity, [id^="qpyodide-insertion-location"]) {
+  height: auto !important; min-height: var(--slide-height); max-height: calc(var(--page-height) / var(--slide-scale));
+}
+/* There reveal.js leaves no room for a picture that fills the slide. */
+.reveal-viewport.reveal-scroll .scroll-page section:has([data-ctm-component], .ai-feedback-activity, [id^="qpyodide-insertion-location"]) > :is(.r-stretch, .stretch) {
+  width: 100% !important; height: calc(var(--slide-height) * .3) !important; object-fit: contain;
+}
+/* Above the deck, the settings button would push the whole deck down and out of the window. reveal.js colours only the deck
+   itself, and marks it while the slide on the screen has a background of its own. */
+.reveal-viewport > .ctm-settings-toolbar { position: absolute; top: 0; right: 0; z-index: 31; margin: .25rem; color: var(--r-main-color, inherit); font-family: var(--r-main-font, sans-serif); }
+/* With a logo Quarto puts the slide number into the same corner. It goes below the button, where it is beside the slide. */
+.reveal-viewport:has(> .ctm-settings-toolbar) > .reveal.has-logo .slide-number { top: 56px; }
+.reveal-viewport:has(> .reveal.has-light-background) > .ctm-settings-toolbar { color: #222; }
+.reveal-viewport:has(> .reveal.has-dark-background) > .ctm-settings-toolbar { color: #fff; }

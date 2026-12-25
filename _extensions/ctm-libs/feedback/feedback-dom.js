@@ -193,13 +193,28 @@
     return window.CTMAssets.typeset(nodes);
   }
 
+  // reveal.js hides every slide but the one on the screen. A named note counts there as well, without what its author hid
+  // and without fragments that are still to come: they stay hidden while their slide counts as visible.
   function contextText(root, fieldLabels, sharedNote, activity) {
     if (!root) return '';
+    const slide = sharedNote && root.closest('.reveal .slides section:not(.present)') && root.closest('.reveal .slides section');
+    if (!slide) return readContext(root, fieldLabels, sharedNote, activity, false);
+    const {visibility, transition} = slide.style;
+    Object.assign(slide.style, {transition: 'none', visibility: 'visible'});
+    try { return readContext(root, fieldLabels, sharedNote, activity, true); } finally {
+      slide.style.visibility = visibility;
+      void window.getComputedStyle(slide).visibility;  // hidden again before the transition is back
+      slide.style.transition = transition;
+    }
+  }
+
+  function readContext(root, fieldLabels, sharedNote, activity, away) {
     function excluded(el, ancestor = false) {
+      if (away && ancestor && el.matches('.reveal .slides section')) return el.matches('.hidden, .ai-feedback-ignore');
       if (el.matches(
         'script, style, noscript, template, button, select, ' +
         '.hidden, .ai-feedback, .feedback-criteria, .feedback-starter, .example-author-notes, .ai-feedback-ignore, [class*="cell-output"], .ai-feedback-activity, .ai-feedback-output, .ai-feedback-settings, .math-exercise-controls, .math-feedback-area, ' +
-        '.py-exercise-cell, .qpyodide-interactive-area, .qpyodide-non-interactive-area, .ctm-stack, ' +
+        '.py-exercise-cell, .choice-exercise-cell, .qpyodide-interactive-area, .qpyodide-non-interactive-area, .ctm-stack, ' +
         '.math-legend-panel, .math-dynamic-matrix-controls, [hidden], [aria-hidden="true"]'
       )) return true;
       if (el.matches('.math-exercise-cell')) {

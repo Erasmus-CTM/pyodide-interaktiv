@@ -33,7 +33,8 @@ support an OpenAI-compatible chat-completions endpoint and browser CORS access.
 **Fetch models** lists compatible model IDs; it does not filter by price. Choose
 your provider and model according to your institution's access and usage terms.
 
-All cells and integrated exercises open the same settings dialog. Choose
+All cells and integrated exercises open the same settings dialog. On dark pages,
+the feedback settings gear uses the text colour of the page. Choose
 **This tab** or **Remember on this device** for storage. A saved key is sent only
 to the configured provider. If your key is only in the old Pyodide settings, enter it here for this site. No provider is selected automatically.
 
