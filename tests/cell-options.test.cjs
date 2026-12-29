@@ -83,7 +83,7 @@ test('strict: true builds a page whose cells use only cell options',{skip},()=>w
  const cells=JSON.parse(html.match(/globalThis.qpyodideCellDetails = (.+);/)[1]);
  assert.equal(cells[0].options['csv-files'],undefined);
  assert.equal(cells[0].options.files,undefined);
- assert.deepEqual(cells[1].options.files,{extensions:['csv'],maxMiB:10});
+ assert.deepEqual(cells[1].options.files,{extensions:['csv'],maxMiB:10,totalMiB:50});
 }));
 
 // Every key the extension reads under `pyodide:`, with a value it takes.
@@ -126,9 +126,9 @@ test('File controls are opt-in, preserve saved work, and stay out of exam mode',
  const initial=read();
  assert.equal(initial.panel,false);
  fs.writeFileSync(path.join(dir,'page.qmd'),page(['#| label: data\n#| csv-files: true\nprint(1)\n']));
- assert.deepEqual(read(),{saved:initial.saved,panel:true,enabled:{extensions:['csv'],maxMiB:10}});
+ assert.deepEqual(read(),{saved:initial.saved,panel:true,enabled:{extensions:['csv'],maxMiB:10,totalMiB:50}});
  fs.writeFileSync(path.join(dir,'page.qmd'),page(['#| label: data\n#| files: true\nprint(1)\n']));
- assert.deepEqual(read(),{saved:initial.saved,panel:true,enabled:{maxMiB:10}});
+ assert.deepEqual(read(),{saved:initial.saved,panel:true,enabled:{maxMiB:10,totalMiB:50}});
  fs.writeFileSync(path.join(dir,'_quarto.yml'),project('pyodide:\n  feedback: false\n  output-mode: exam\n  files: true\n',true));
  const exam=read();
  assert.equal(exam.panel,false);
@@ -136,7 +136,7 @@ test('File controls are opt-in, preserve saved work, and stay out of exam mode',
 }));
 
 test('file policy normalises extensions and applies page limits to opted-in cells', {skip},()=>withProject({
- '_quarto.yml':project('pyodide:\n  feedback: false\n  files: true\n  max-file-size: 0.25\n  allowed-extensions: [.CSV, h5, csv, npy]\n',true),
+ '_quarto.yml':project('pyodide:\n  feedback: false\n  files: true\n  max-file-size: 0.25\n  max-total-size: 1.5\n  allowed-extensions: [.CSV, h5, csv, npy]\n',true),
  'page.qmd':page(['print(1)\n','#| files: false\nprint(2)\n','#| csv-files: true\nprint(3)\n'])
 },dir=>{
  const r=render(dir);
@@ -144,11 +144,11 @@ test('file policy normalises extensions and applies page limits to opted-in cell
  const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
  const cells=JSON.parse(html.match(/globalThis.qpyodideCellDetails = (.+);/)[1]);
  assert.deepEqual(cells.map(cell=>cell.options.files),[
-  {extensions:['csv','h5','npy'],maxMiB:0.25},undefined,{extensions:['csv'],maxMiB:0.25}
+  {extensions:['csv','h5','npy'],maxMiB:0.25,totalMiB:1.5},undefined,{extensions:['csv'],maxMiB:0.25,totalMiB:1.5}
  ]);
 }));
 
-for(const setting of ['max-file-size: 0','max-file-size: 33','allowed-extensions: []','allowed-extensions: [csv, ../txt]']){
+for(const setting of ['max-file-size: 0','max-file-size: 33','max-total-size: 0','max-total-size: many','allowed-extensions: []','allowed-extensions: [csv, ../txt]']){
  test('reject invalid file settings '+setting,{skip},()=>withProject({
   '_quarto.yml':project('pyodide:\n  files: true\n  '+setting+'\n',true),
   'page.qmd':page(['print(1)\n'])

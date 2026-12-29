@@ -75,6 +75,8 @@ async function qpyodideFollowWorker(started, afterRestart) {
   let proxy;
   try {
     proxy = await started;
+    const files = globalThis.qpyodideCellDetails?.find(cell => cell.options?.files)?.options.files;
+    if (files) await proxy.transferFiles("configure", files);
   } catch (err) {
     if (!qpyodideRestarted(err)) qpyodideUpdateStatusHeader(QP_L.engineFailed(err.message));
     return;
@@ -150,7 +152,7 @@ function qpyodideStartWorker() {
   examOutput: globalThis.qpyodideExamOutput === true,
   stopAfter: globalThis.qpyodideStopAfter || 20,
   showStatus: globalThis.qpyodideShowStartupMessage !== false,
-  commands: { transferFiles: ["action", "policy", "filename", "bytes"], plotEvent: ["action", "payload"], prepareCell: ["code"], runCell: ["code", "wantPickle", "examOutput", "lateNote"] },
+  commands: { transferFiles: ["action", "policy", "items"], plotEvent: ["action", "payload"], prepareCell: ["code"], runCell: ["code", "wantPickle", "examOutput", "lateNote"] },
   // Translated status texts for the worker (it doesn't know QP_L)
   messages: {
     loading:       QP_L.workerLoading,

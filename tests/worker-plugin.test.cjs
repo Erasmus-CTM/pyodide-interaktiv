@@ -182,12 +182,18 @@ test('auto: the module name in the note is a plain name (never markup), and a fa
   assert.deepEqual(result.entries.map(e => e.type), ['stderr']);
 });
 
-test('File transfers keep the original bytes and choose a free name, even for a repeated import', () => {
+async function fileSystem(limit = 100) {
   const files = new Map([['folder.csv', 'dir'], ['alias.csv', 'link'], ['.hidden.csv', 'file'], ['data.txt', 'file']]);
   const py = {FS: {
-    readdir(dir) { assert.equal(dir, '.'); return [...files.keys()]; },
-    lstat(name) { return {mode: files.get(name), size: files.get(name)?.length}; },
+    cwd: () => '/work',
+    readdir(dir) { return dir === '/work/folder.csv' ? [] : [...files.keys()]; },
+    lstat(path) {
+      const mode = files.get(path.replace('/work/', ''));
+      return {mode, ino: path, size: mode.length, mtime: 1};
+    },
     isFile(mode) { return mode !== 'dir' && mode !== 'link'; },
+    isDir(mode) { return mode === 'dir'; },
+    unlink(name) { assert.ok(files.delete(name)); },
     readFile(name) { return files.get(name); },
     writeFile(name, data) {
       assert.equal(files.has(name), false);
@@ -195,35 +201,58 @@ test('File transfers keep the original bytes and choose a free name, even for a 
     }
   }};
   const {registered,worker} = plugin(py);
-  const transfer = registered.commands.transferFiles;
-  const policy = {extensions: ['csv', 'jpeg', 'h5'], maxMiB: 7 / 1048576};
-  const bytes = vm.runInNewContext('new Uint8Array([239,187,191,10,13,0,255])', worker);
-  const add = filename => transfer({policy, action: 'import', filename, bytes});
-  const get = filename => transfer({policy, action: 'download', filename});
-  assert.equal(add('måling.CSV').name, 'måling.CSV');
-  assert.equal(add('måling.CSV').name, 'måling-2.CSV');
-  assert.equal(add('måling.CSV').name, 'måling-3.CSV');
-  assert.equal(get('måling.CSV'), bytes);
-  for (const name of ['../file.csv', 'dir/file.csv', 'dir\\file.csv', '.hidden.csv', 'log.txt', 'a\0b.csv']) {
-    assert.equal(add(name).error, 'name');
-    assert.equal(get(name).error, 'name');
+  worker.File = require('node:buffer').File;
+  const policy = {extensions: ['csv', 'jpeg', 'h5'], maxMiB: 7 / 1048576, totalMiB: limit / 1048576};
+  const run = (action, items, limits = policy) => registered.commands.transferFiles({action, items, policy: limits});
+  await run('configure');
+  const file = name => new worker.File([Uint8Array.from([239,187,191,10,13,0,255])], name);
+  return {run, files, file, policy};
+}
+
+test('Files preserve bytes and avoid collisions with files, folders and links', async () => {
+  const {run, file, policy} = await fileSystem();
+  const names = ['måling.CSV','måling.CSV','måling.CSV','img.one.JPEG','img.one.JPEG','a.h5','a.h5','alias.csv'];
+  assert.deepEqual(Array.from((await run('import', names.map(file))).added),
+    ['måling.CSV','måling-2.CSV','måling-3.CSV','img.one.JPEG','img.one-2.JPEG','a.h5','a-2.h5','alias-2.csv']);
+  const {files, used} = await run('list');
+  assert.equal(files.length, 8);
+  assert.equal(used, 8*7 + 4, 'other regular extensions count, hidden files and links do not');
+  assert.deepEqual(Array.from(await run('download', [files[0]])), [239,187,191,10,13,0,255]);
+  const any = {...policy, extensions: undefined};
+  assert.deepEqual(Array.from((await run('import', ['LICENSE','LICENSE','archive.tar.gz'].map(file), any)).added),
+    ['LICENSE','LICENSE-2','archive.tar.gz']);
+  for (const name of ['.', '..', '.config', '../file.csv', 'dir/file.csv', 'dir\\file.csv', '.hidden.csv', 'a\0b.csv', 'x:y', '']) {
+    assert.equal((await run('import', [file(name)], any)).error, 'name');
+    assert.equal((await run('delete', [{name}], any)).error, 'name');
   }
-  for (const name of ['folder.csv', 'alias.csv', 'gone.csv']) assert.equal(get(name).error, 'missing');
-  assert.deepEqual(transfer({policy, action:'list'}), ['måling-2.CSV','måling-3.CSV','måling.CSV']);
-  for (const name of ['img.one.JPEG', 'a.h5']) {
-    assert.equal(add(name).name, name);
-    assert.equal(add(name).name, name.replace(/\.(?=[^.]+$)/, '-2.'));
-    assert.equal(get(name), bytes);
+  for (const name of ['alias.csv','folder.csv','gone.csv']) {
+    assert.equal((await run('download', [{name}])).error, 'missing');
+    assert.equal((await run('delete', [{name}])).error, 'missing');
   }
-  const unrestricted = name => transfer({policy: {maxMiB: 10}, action: 'import', filename: name, bytes});
-  assert.equal(unrestricted('LICENSE').name, 'LICENSE');
-  assert.equal(unrestricted('LICENSE').name, 'LICENSE-2');
-  assert.equal(unrestricted('archive.tar.gz').name, 'archive.tar.gz');
-  for (const name of ['.', '..', '.config', '../LICENSE', 'd:/file', 'a\\file', 'a\nb', '']) {
-    assert.equal(unrestricted(name).error, 'name');
-  }
-  const large = vm.runInNewContext('new Uint8Array(8)', worker);
-  assert.equal(transfer({policy, action:'import',filename:'big.csv',bytes:large}).error,'size');
-  files.set('big.csv', large);
-  assert.equal(get('big.csv').error,'size');
+});
+
+test('File batches check size, quota and names before importing and roll back failed reads', async () => {
+  const {run,files,file} = await fileSystem(18);
+  const bad = file('bad.csv');
+  bad.arrayBuffer = () => { throw Error('failed read'); };
+  await assert.rejects(run('import', [file('a.csv'), bad]), /failed read/);
+  assert.ok(!files.has('a.csv'));
+  assert.equal((await run('import',[file('a.csv'),file('bad.txt')])).error,'name');
+  assert.equal((await run('import',[new (require('node:buffer').File)(['12345678'],'big.csv')])).error,'size');
+  assert.equal((await run('import',[file('a.csv'),file('b.csv'),file('c.csv')])).error,'quota');
+  assert.ok(!files.has('a.csv'));
+  await run('import',[file('a.csv'),file('b.csv')]);
+  const list = await run('list');
+  assert.equal(list.used, 18);
+  assert.equal((await run('import',[file('c.csv')])).error,'quota');
+  files.set('b.csv','link');
+  assert.equal((await run('delete',list.files)).error, 'missing');
+  assert.ok(files.has('a.csv'), 'stale selection must not remove the other file');
+  assert.equal((await run('delete',[list.files[0]])).removed,1);
+  assert.equal((await run('list')).used,4);
+  assert.ok((await run('import',[file('c.csv')])).added);
+  files.set('big.csv',new Uint8Array(8));
+  const big = (await run('list')).files.find(f=>f.name==='big.csv');
+  assert.equal((await run('download',[big])).error,'size');
+  assert.equal((await run('delete',[big])).removed,1);
 });

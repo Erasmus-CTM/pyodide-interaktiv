@@ -13,12 +13,13 @@ test('File panel waits for Python, tracks output, downloads only on request and 
   const w = dom.window;
   w.qpyodideLang = 'nb';
   w.eval(source);
-  const policy = {extensions: ['csv', 'jpeg'], maxMiB: 0.5};
+  const policy = {extensions: ['csv', 'jpeg'], maxMiB: 0.5, totalMiB: 2};
   const panel = w.qpyodideFilePanel(policy);
   w.document.body.append(panel);
-  const [open, download] = panel.querySelectorAll('button');
-  const files = panel.querySelector('select');
-  const input = panel.querySelector('input');
+  const [open, download, remove] = panel.querySelectorAll('button');
+  const rows = () => [...panel.querySelectorAll('.qpyodide-files-list input')];
+  const all = panel.querySelector('input[type=checkbox]');
+  const input = panel.querySelector('input[type=file]');
   const status = panel.querySelector('[role=status]');
   const names = [];
   const downloads = [];
@@ -28,13 +29,19 @@ test('File panel waits for Python, tracks output, downloads only on request and 
     return 'blob:test';
   };
   w.HTMLAnchorElement.prototype.click = function () { downloads.push(this.download); };
-  w.qpyodideReady = Promise.resolve({transferFiles(action, limits, filename, bytes) {
+  w.qpyodideReady = Promise.resolve({transferFiles(action, limits, items) {
     assert.equal(limits, policy);
-    if (action === 'list') return names.slice();
+    if (action === 'list') return {
+      files: names.map(name => ({name, id: name, size: 3})), used: names.length * 3
+    };
     if (action === 'import') {
-      assert.deepEqual(bytes, data);
-      names.push(filename);
-      return {name: filename};
+      assert.equal(items.length, 1);
+      names.push(items[0].name);
+      return {added: [items[0].name]};
+    }
+    if (action === 'delete') {
+      for (const {name} of items) names.splice(names.indexOf(name), 1);
+      return {removed: items.length};
     }
     assert.equal(action, 'download');
     return data;
@@ -45,22 +52,28 @@ test('File panel waits for Python, tracks output, downloads only on request and 
   w.dispatchEvent(new w.Event('qpyodide-startup-done'));
   await tick();
   assert.ok(!open.disabled && download.disabled);
-  assert.equal(open.textContent, 'Åpne fil');
+  assert.equal(open.textContent, 'Åpne filer');
+  assert.ok(input.multiple);
   assert.equal(input.accept, '.csv,.jpeg');
   assert.match(panel.textContent, /0.5 MiB per fil/);
   const file = {name:'<b>måling.csv', size:data.length, arrayBuffer: async () => data.buffer};
   Object.defineProperty(input, 'files', {value:[file]});
   input.onchange();
   await tick();
-  assert.equal(files.value, file.name);
+  assert.equal(rows()[0].value, file.name);
+  assert.equal(panel.querySelector('meter').value, 3);
   assert.equal(panel.querySelector('b'), null);
   assert.ok(status.textContent.includes(file.name));
   names.push('result.JPEG');
   w.dispatchEvent(new w.Event('qpyodide-files-changed'));
   await tick();
-  assert.equal(files.options.length, 2);
+  assert.equal(rows().length, 2);
   assert.deepEqual(downloads, []);
-  files.value = 'result.JPEG';
+  all.click();
+  assert.equal(download.textContent,'Last ned ZIP (2)');
+  rows()[0].click();
+  assert.ok(all.indeterminate);
+  assert.equal(download.textContent,'Last ned fil');
   download.click();
   await tick();
   assert.deepEqual(downloads, ['result.JPEG']);
@@ -73,8 +86,24 @@ test('File panel waits for Python, tracks output, downloads only on request and 
   input.onchange();
   assert.match(status.textContent, /0.5 MiB/);
   assert.equal(names.length, 2);
+  w.confirm = message => {
+    assert.match(message, /result.JPEG/);
+    return false;
+  };
+  remove.click();
+  assert.equal(names.length, 2);
+  w.confirm = () => true;
+  remove.click();
+  await tick();
+  assert.deepEqual(names,['<b>måling.csv']);
+  assert.equal(panel.querySelector('meter').value, 3);
+  rows()[0].click();
+  download.click();
   w.qpyodideStartupPhaseDone = false;
   w.dispatchEvent(new w.Event('qpyodide-runtime-restart'));
   assert.ok(open.disabled && download.disabled);
-  assert.equal(files.options.length, 0);
+  await tick();
+  assert.equal(rows().length, 0);
+  assert.equal(panel.querySelector('meter').value, 0);
+  assert.deepEqual(downloads, ['result.JPEG'], 'restart invalidates a pending download');
 });

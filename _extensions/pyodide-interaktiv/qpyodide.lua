@@ -561,7 +561,7 @@ end
 -- `pyodide:` next to the HTML settings.
 local SETTINGS_KEYS = {
   "base-url", "build-variant", "home-dir", "show-startup-message", "preload-packages",
-  "output-mode", "files", "allowed-extensions", "max-file-size", "csv-files", "feedback", "feedback-hints", "feedback-storage", "pdf-fallback",
+  "output-mode", "files", "allowed-extensions", "max-file-size", "max-total-size", "csv-files", "feedback", "feedback-hints", "feedback-storage", "pdf-fallback",
   "local-storage", "local-storage-epoch", "packages",
 }
 for _, format in ipairs(autoexecFormats) do table.insert(SETTINGS_KEYS, format .. "-autoexec") end
@@ -574,7 +574,11 @@ local function readFilePolicy(S)
   if size > 32 or size * 1048576 < 1 then
     ctm.fail("pyodide: max-file-size must be between one byte and 32 MiB, expressed in MiB")
   end
-  local policy = {maxMiB = size}
+  local total = S.number("pyodide", "max-total-size", {positive = true, unit = "MiB"}) or 50
+  if total * 1048576 < 1 or total * 1048576 > 9007199254740991 then
+    ctm.fail("pyodide: max-total-size must be a positive number of MiB representing at least one byte")
+  end
+  local policy = {maxMiB = size, totalMiB = total}
   if S.get("pyodide", "allowed-extensions") ~= nil then
     local seen = {}
     policy.extensions = {}
@@ -1698,7 +1702,7 @@ local function cellFilePolicy(options)
   if mode == "files" then return filePolicy end
   if mode == "csv-files" then
     for _, ext in ipairs(filePolicy.extensions or {"csv"}) do
-      if ext == "csv" then return {extensions = {"csv"}, maxMiB = filePolicy.maxMiB} end
+      if ext == "csv" then return {extensions = {"csv"}, maxMiB = filePolicy.maxMiB, totalMiB = filePolicy.totalMiB} end
     end
   end
 end

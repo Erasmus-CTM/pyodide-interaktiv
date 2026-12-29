@@ -33,9 +33,10 @@ pyodide:
   files: true
   allowed-extensions: [csv, txt, npy, npz]
   max-file-size: 20
+  max-total-size: 50
 ```
 
-The two limits apply to imports and downloads in every panel on the page,
+These settings apply to every panel on the page,
 including cells that opt in individually.
 
 - Omit `allowed-extensions` to allow any extension and files without one.
@@ -44,10 +45,35 @@ including cells that opt in individually.
   This filters names only. Python decides how to interpret the bytes.
 - `max-file-size` is per file in MiB (1 MiB = 1,048,576 bytes). The default
   is 10. Fractions are allowed down to one byte. The maximum is 32 MiB,
-  the worker's limit for a single result.
+  the worker's limit for a single result. This applies to each imported or
+  downloaded file, including each member of a ZIP.
+- `max-total-size` is the shared quota in MiB (default 50, fractions allowed).
+  It counts regular files under Python's starting directory, including
+  subfolders, Python results and files of other extensions. Hidden files,
+  hidden directories and symbolic links are excluded. The quota covers
+  working files only. Packages, Python objects and browser memory have
+  separate limits.
 - The earlier `csv-files: true` setting still shows a CSV-only panel when
   CSV is allowed. Cell switches override page switches. At the same level
   `files` takes precedence over `csv-files`.
+
+### Manage working files
+
+1. Choose **Open files** or drop one or more files onto the open panel.
+   The whole selection must fit the remaining space and match the allowed
+   extensions. If one file fails these checks, none of the batch is copied.
+2. Check names and sizes in the list. The meter shows the total across
+   the workspace. The list follows the current directory within that workspace.
+3. Tick one file for **Download file**. Tick several or use **Select all**
+   for **Download ZIP**. The browser bundles the selected files in `files.zip`
+   without compression. Extract it before importing the files again.
+4. To free space, select files and choose **Delete**. Review the names and
+   confirm. This removes only the copies in Python. Deletion is permanent
+   for the session.
+
+If a Python write exceeds the quota, Python reports `No space left on device`.
+As with a full disk, a partial file can remain. Free space and rerun the code.
+Files that exceed the per-file transfer limit can still be deleted.
 
 ### Convert a CSV file and save a NumPy array
 
@@ -59,7 +85,7 @@ time_s,level_cm
 2,12.5
 ```
 
-Open **Files** above the editor and choose **Open file**. Select `tank.csv`
+Open **Files** above the editor and choose **Open files**. Select `tank.csv`
 and check the name shown. Run this example, select `metres.csv` in the file
 list and choose **Download file**. The second column now gives the water level
 in metres. You can also download `metres.npy` and read it back with
@@ -179,6 +205,7 @@ pyodide:
   show-startup-message: true
   files: false                   # show file controls when true
   max-file-size: 10              # MiB per file, up to 32
+  max-total-size: 50             # MiB shared across the workspace
   # allowed-extensions: [csv, npy]  # omit to allow any file type
   feedback: true                 # show AI feedback buttons (default: true)
   feedback-storage: session      # default: session | local

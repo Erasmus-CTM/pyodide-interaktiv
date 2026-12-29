@@ -2,7 +2,7 @@
 
 ## Unreleased (2.0.0 with step 8)
 
-- Authors can enable [file import and export](docs/reference.md#file-import-and-export) for a cell or page, choose extensions and set a size limit. Students can work with local text and binary files and download their Python results.
+- Authors can enable [file import and export](docs/reference.md#file-import-and-export) for a cell or page, choose extensions and set per-file and total size limits. Students can select or drop several files, see storage usage, download individual results or a ZIP and delete working copies.
 
 - The standalone installation ships ctm-libs `aa48363`, matching CTM Assessment. Checked marks survive display updates, sorting controls stay off paper and mathematics input help shows `e` and `i`. Python windows and their runtime are unchanged.
 

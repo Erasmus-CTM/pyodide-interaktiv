@@ -33,7 +33,7 @@ const CELLS = {
 };
 const PAGES = {
   'none': header() + H.cell(CELLS.none),
-  'files': header('  allowed-extensions: [csv, npy, bin]\n  max-file-size: 1\n') + H.cell([
+  'files': header('  allowed-extensions: [csv, npy, bin]\n  max-file-size: 1\n  max-total-size: 3\n') + H.cell([
     'import numpy as np',
     'data = np.genfromtxt("måling.csv", delimiter=";", skip_header=1)',
     'print(data.shape)',
@@ -41,7 +41,21 @@ const PAGES = {
     'np.save("result.npy", data)',
     'np.savez("excluded.npz", data)',
     'np.zeros(1048577, dtype="uint8").tofile("large.bin")'
-  ].join('\n'), '#| files: true\n') + H.cell('import numpy as np\nprint(np.load("copy.NPY").tolist())'),
+  ].join('\n'), '#| files: true\n') + H.cell('import numpy as np\nprint(np.load("copy.NPY").tolist())') +
+    H.cell([
+      'import os, errno',
+      'os.mkdir("out")',
+      'with open("out/more.bin", "wb") as f:',
+      '    f.write(b"abc")',
+      '    try:',
+      '        f.truncate(3 * 1024 * 1024)',
+      '    except OSError as e:',
+      '        assert e.errno == errno.ENOSPC',
+      '        print("quota enforced")',
+      'os.rename("out/more.bin", "moved.bin")',
+      'os.symlink("moved.bin", "link.bin")',
+      'with open(".hidden.bin", "wb") as f: f.write(b"skip")'
+    ].join('\n')),
   'numpy': header() + H.cell(CELLS.numpy),
   'scipy': header() + H.cell(CELLS.scipy),
   'plot': header() + flat(CELLS.plot),
@@ -126,23 +140,25 @@ await check('Text and binary files round-trip through the real worker without ov
     await panel.locator('button').first().click();
     await (await chooser).setFiles({name, mimeType: 'application/octet-stream', buffer: Buffer.from(data)});
   };
+  const row = name => panel.getByRole('checkbox', {name, exact: true});
   const download = async name => {
-    await panel.locator('select').selectOption(name);
+    await row(name).check();
     const pending = h.page.waitForEvent('download');
-    await panel.locator('button').last().click();
+    await panel.getByRole('button', {name: 'Download file'}).click();
     const file = await pending;
+    await row(name).uncheck();
     assert.equal(file.suggestedFilename(), name);
     return fs.readFileSync(await file.path());
   };
   const input = 't;h\r\n0;12.5\r\n1;13.0\r\n';
-  assert.equal(await panel.locator('input').getAttribute('accept'), '.csv,.npy,.bin');
+  assert.equal(await panel.locator('input[type=file]').getAttribute('accept'), '.csv,.npy,.bin');
   await upload('måling.csv', input);
   assert.equal((await download('måling.csv')).toString(), input);
   await upload('måling.csv', 't;h\n0;1');
   assert.equal((await download('måling-2.csv')).toString(), 't;h\n0;1');
   assert.equal((await H.run(h)).text, '(2, 2)');
   assert.equal((await download('result.csv')).toString(), '0.0;25.0\n2.0;26.0\n');
-  assert.equal(await panel.locator('option[value="excluded.npz"]').count(), 0);
+  assert.equal(await row('excluded.npz').count(), 0);
   const array = await download('result.npy');
   await upload('copy.NPY', array);
   assert.deepEqual(await download('copy.NPY'), array);
@@ -156,10 +172,64 @@ await check('Text and binary files round-trip through the real worker without ov
   assert.match(await status.innerText(), /1 MiB/);
   await upload('excluded.txt', 'text');
   assert.match(await status.innerText(), /allowed extension/);
-  await panel.locator('select').selectOption('large.bin');
-  await panel.locator('button').last().click();
+  await row('large.bin').check();
+  await panel.getByRole('button', {name:'Download file'}).click();
   await status.filter({hasText: '1 MiB'}).waitFor();
-  assert.equal(await panel.locator('option[value="large-input.bin"],option[value="excluded.txt"]').count(), 0);
+  await row('large.bin').uncheck();
+  assert.equal(await row('large-input.bin').count(), 0);
+  assert.equal(await row('excluded.txt').count(), 0);
+
+  const picker = panel.locator('input[type=file]');
+  const size = () => panel.locator('meter').evaluate(el => el.value);
+  const before = await size();
+  const batch = ['one.bin', 'two.bin'].map(name => ({name, mimeType:'application/octet-stream', buffer:full}));
+  await picker.setInputFiles(batch);
+  await status.filter({hasText: 'Not enough space'}).waitFor();
+  assert.equal(await row('one.bin').count(), 0);
+  assert.equal(await size(), before);
+  await picker.setInputFiles(batch.map(file => ({...file, buffer: full.subarray(0, 10)})));
+  await row('two.bin').waitFor();
+  assert.equal(await size(), before + 20);
+  const transfer = await h.page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['123'], 'slipp.csv'));
+    data.items.add(new File([], 'empty.bin'));
+    return data;
+  });
+  await panel.dispatchEvent('dragover', {dataTransfer: transfer});
+  await panel.dispatchEvent('drop', {dataTransfer: transfer});
+  await row('empty.bin').waitFor();
+  assert.equal(await size(), before + 23);
+  for (const name of ['måling.csv','one.bin','empty.bin']) await row(name).check();
+  const archive = h.page.waitForEvent('download');
+  await panel.getByRole('button', {name:/Download ZIP/}).click();
+  const zip = await archive;
+  assert.equal(zip.suggestedFilename(), 'files.zip');
+  const {execFileSync} = await import('node:child_process');
+  execFileSync('python3', ['-c', [
+    'import sys, zipfile',
+    'z = zipfile.ZipFile(sys.argv[1])',
+    'assert sorted(z.namelist()) == ["empty.bin", "måling.csv", "one.bin"]',
+    'assert z.testzip() is None and z.read("empty.bin") == b""',
+    'assert z.read("måling.csv") == sys.argv[2].encode()',
+    'assert z.read("one.bin") == bytes([255, 0] + [255]*8)'
+  ].join('\n'), await zip.path(), input]);
+  const remove = panel.getByRole('button', {name:'Delete'});
+  h.page.once('dialog', d => d.dismiss());
+  await remove.click();
+  assert.equal(await size(), before + 23);
+  h.page.once('dialog', d => d.accept());
+  await remove.click();
+  await row('one.bin').waitFor({state:'detached'});
+  assert.equal(await size(), before + 13 - Buffer.byteLength(input));
+  assert.deepEqual(await download('two.bin'), full.subarray(0, 10));
+  const afterDelete = await size();
+  assert.equal((await H.run(h, 3)).text, 'quota enforced');
+  await row('moved.bin').waitFor();
+  assert.equal(await row('link.bin').count(), 0);
+  assert.equal(await row('.hidden.bin').count(), 0);
+  assert.equal(await size(), afterDelete + 3);
+  assert.deepEqual(await download('moved.bin'), Buffer.from('abc'));
   noErrors(h); await h.context.close();
 });
 
