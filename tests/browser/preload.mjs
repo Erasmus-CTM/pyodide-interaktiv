@@ -95,6 +95,15 @@ const PAGES = {
   'comment': header() + H.cell('# import numpy\nprint("a comment names numpy")')
 };
 
+async function choose(panel, files, accept) {
+  const pending = panel.page().waitForEvent('filechooser');
+  await panel.locator('button').first().click();
+  const chooser = await pending;
+  assert.ok(chooser.isMultiple());
+  if (accept) assert.equal(await chooser.element().getAttribute('accept'), accept);
+  await chooser.setFiles(files);
+}
+
 const results = [];
 const failures = [];
 let site = null, browser = null, cdn = null, lastHandle = null;
@@ -154,9 +163,7 @@ await check('Text and binary files round-trip through the real worker without ov
   assert.equal(await panel.count(), 1, 'only the first cell opted in');
   await panel.locator('summary').click();
   const upload = async (name, data) => {
-    const chooser = h.page.waitForEvent('filechooser');
-    await panel.locator('button').first().click();
-    await (await chooser).setFiles({name, mimeType: 'application/octet-stream', buffer: Buffer.from(data)});
+    await choose(panel, {name, mimeType: 'application/octet-stream', buffer: Buffer.from(data)}, '.csv,.npy,.bin');
   };
   const row = name => panel.getByRole('checkbox', {name, exact: true});
   const download = async name => {
@@ -169,7 +176,6 @@ await check('Text and binary files round-trip through the real worker without ov
     return fs.readFileSync(await file.path());
   };
   const input = 't;h\r\n0;12.5\r\n1;13.0\r\n';
-  assert.equal(await panel.locator('input[type=file]').getAttribute('accept'), '.csv,.npy,.bin');
   await upload('måling.csv', input);
   assert.equal((await download('måling.csv')).toString(), input);
   await upload('måling.csv', 't;h\n0;1');
@@ -197,15 +203,14 @@ await check('Text and binary files round-trip through the real worker without ov
   assert.equal(await row('large-input.bin').count(), 0);
   assert.equal(await row('excluded.txt').count(), 0);
 
-  const picker = panel.locator('input[type=file]');
   const size = () => panel.locator('meter').evaluate(el => el.value);
   const before = await size();
   const batch = ['one.bin', 'two.bin'].map(name => ({name, mimeType:'application/octet-stream', buffer:full}));
-  await picker.setInputFiles(batch);
+  await choose(panel, batch);
   await status.filter({hasText: 'Not enough space'}).waitFor();
   assert.equal(await row('one.bin').count(), 0);
   assert.equal(await size(), before);
-  await picker.setInputFiles(batch.map(file => ({...file, buffer: full.subarray(0, 10)})));
+  await choose(panel, batch.map(file => ({...file, buffer: full.subarray(0, 10)})));
   await row('two.bin').waitFor();
   assert.equal(await size(), before + 20);
   const transfer = await h.page.evaluateHandle(() => {
@@ -267,7 +272,7 @@ await check('Opt-in file storage restores imports and Python results across rest
     assert.match(await panel.innerText(), /saved in this browser/);
   };
   await opened();
-  await panel.locator('input[type=file]').setInputFiles({
+  await choose(panel, {
     name:'måling.bin', mimeType:'application/octet-stream', buffer:Buffer.from([255,0,7])
   });
   await row('måling.bin').waitFor();

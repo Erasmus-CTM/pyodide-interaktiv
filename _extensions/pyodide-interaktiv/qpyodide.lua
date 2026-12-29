@@ -877,7 +877,10 @@ local function ensurePyodideSetup()
     module("qpyodide-webagg.js"),
     module("qpyodide-canvas-plots.js"),
   }
-  if needsFilePanel then table.insert(scripts, module("qpyodide-files.js", true)) end
+  if needsFilePanel then
+    ctm.deps.html({name = "ctm-file-picker", scripts = {"runtime/file-picker.js"}})
+    table.insert(scripts, module("qpyodide-files.js", true))
+  end
   table.insert(scripts, module("qpyodide-cell-classes.js", true))
   table.insert(scripts, module("qpyodide-cell-initialization.js", true))
   ctm.deps.html({
