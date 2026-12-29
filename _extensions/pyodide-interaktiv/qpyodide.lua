@@ -129,7 +129,7 @@ local showStartUpMessage = "true"
 -- "auto" (default), true or false.
 local preloadPackages = '"auto"'
 local examOutput = "false"
-local csvFiles, needsCsvPanel = false, false
+local fileMode, filePolicy, needsFilePanel = nil, nil, false
 local stopAfter = 20
 
 -- Define an empty string if no packages need to be installed.
@@ -561,10 +561,35 @@ end
 -- `pyodide:` next to the HTML settings.
 local SETTINGS_KEYS = {
   "base-url", "build-variant", "home-dir", "show-startup-message", "preload-packages",
-  "output-mode", "csv-files", "feedback", "feedback-hints", "feedback-storage", "pdf-fallback",
+  "output-mode", "files", "allowed-extensions", "max-file-size", "csv-files", "feedback", "feedback-hints", "feedback-storage", "pdf-fallback",
   "local-storage", "local-storage-epoch", "packages",
 }
 for _, format in ipairs(autoexecFormats) do table.insert(SETTINGS_KEYS, format .. "-autoexec") end
+
+-- One working directory per page. Cell switches show or hide the controls,
+-- while the same transfer limits apply to every panel on the page.
+local function readFilePolicy(S)
+  local size = S.number("pyodide", "max-file-size", {positive = true, unit = "MiB"}) or 10
+  -- A download is a single Uint8Array within the CTM worker's message budget.
+  if size > 32 or size * 1048576 < 1 then
+    ctm.fail("pyodide: max-file-size must be between one byte and 32 MiB, expressed in MiB")
+  end
+  local policy = {maxMiB = size}
+  if S.get("pyodide", "allowed-extensions") ~= nil then
+    local seen = {}
+    policy.extensions = {}
+    for _, value in ipairs(S.list("pyodide", "allowed-extensions")) do
+      local ext = value:lower():gsub("^%.", "")
+      if not ext:match("^[a-z0-9][a-z0-9_+%-]*$") then
+        ctm.fail("pyodide: allowed-extensions expects file extensions such as csv or .npy")
+      end
+      if not seen[ext] then table.insert(policy.extensions, ext) end
+      seen[ext] = true
+    end
+    if #policy.extensions == 0 then ctm.fail("pyodide: allowed-extensions cannot be empty") end
+  end
+  return policy
+end
 
 -- `pyodide:` on HTML pages (1.9): ctm-libs' settings reader combines the
 -- section key by key across _quarto.yml, profiles, _metadata.yml and the
@@ -597,7 +622,12 @@ local function setPyodideOptionsFromSettings(meta)
   homeDir = text("home-dir") or homeDir
   showStartUpMessage = tostring(onOff("show-startup-message", true))
   preloadPackages = preloadSetting()
-  csvFiles = onOff("csv-files", false)
+  filePolicy = readFilePolicy(S)
+  if S.get("pyodide", "files") ~= nil then
+    fileMode = onOff("files", false) and "files"
+  else
+    fileMode = onOff("csv-files", false) and "csv-files"
+  end
   stopAfter = ctm.runtime.stopAfter("pyodide")
   examOutput = tostring(S.choice("pyodide", "output-mode", {"rich", "exam"}, {default = "rich"}) == "exam")
   -- Feedback is on unless pyodide: feedback: false, and only in builds with
@@ -842,7 +872,7 @@ local function ensurePyodideSetup()
     module("qpyodide-webagg.js"),
     module("qpyodide-canvas-plots.js"),
   }
-  if needsCsvPanel then table.insert(scripts, module("qpyodide-csv.js", true)) end
+  if needsFilePanel then table.insert(scripts, module("qpyodide-files.js", true)) end
   table.insert(scripts, module("qpyodide-cell-classes.js", true))
   table.insert(scripts, module("qpyodide-cell-initialization.js", true))
   ctm.deps.html({
@@ -1651,19 +1681,32 @@ end
 -- reserved cell, in true document order -- see resolvePendingCells() below,
 -- which is the only caller.
 local storeHashCounts = {}
+-- Resolve presentation options outside the saved-code identity.
+local function cellFilePolicy(options)
+  local mode = fileMode
+  local key = options.files ~= nil and "files" or "csv-files"
+  local value = options[key]
+  options.files, options["csv-files"] = nil, nil
+  if value ~= nil then
+    if value == "false" or value == "0" then return nil end
+    if value ~= "true" and value ~= "1" then
+      quarto.log.warning("pyodide-interaktiv: #| " .. key .. " expects true or false")
+      return nil
+    end
+    mode = key
+  end
+  if mode == "files" then return filePolicy end
+  if mode == "csv-files" then
+    for _, ext in ipairs(filePolicy.extensions or {"csv"}) do
+      if ext == "csv" then return {extensions = {"csv"}, maxMiB = filePolicy.maxMiB} end
+    end
+  end
+end
+
 local function finalizePendingCell(entry)
   missingPyodideCell = false
   qPyodideCounter = qPyodideCounter + 1
-  -- File controls are presentation only. Enabling them must preserve saved code.
-  local csv = entry.options["csv-files"]
-  entry.options["csv-files"] = nil
-  if csv == nil then csv = csvFiles
-  elseif csv == "true" or csv == "1" then csv = true
-  elseif csv == "false" or csv == "0" then csv = false
-  else
-    quarto.log.warning("pyodide-interaktiv: #| csv-files expects true or false")
-    csv = false
-  end
+  local files = cellFilePolicy(entry.options)
   local epoch = storageEpoch()
   local source = pandoc.utils.sha1(entry.code .. "\n" .. quarto.json.encode(entry.options) .. "\n" .. epoch):sub(1, 16)
   local id = tostring(entry.options["label"] or ""):match("^%s*(.-)%s*$")
@@ -1693,9 +1736,9 @@ local function finalizePendingCell(entry)
     entry.options["ctm-store-source"] = source
     entry.options["ctm-store-save"] = record.save
     if interactive then
-      if csv and examOutput ~= "true" then
-        entry.options["csv-files"] = "true"
-        needsCsvPanel = true
+      if files and examOutput ~= "true" then
+        entry.options.files = files
+        needsFilePanel = true
       end
       local extraSource = pandoc.utils.sha1(source .. ":extra"):sub(1, 16)
       local extra = ctm.ui.exercise({component = "pyodide-interaktiv", id = "extra:" .. id, source = extraSource, save = save})
@@ -1778,8 +1821,7 @@ end
 
 -- The `#|` options a cell reads: the defaults above (Quarto's own names among them), the
 -- `<format>-autoexec` keys, and `canvas` and `snap`, which qpyodide-canvas-plots.js reads.
--- csv-files is resolved after computing the saved-code identity.
-local KNOWN_CELL_OPTIONS = {canvas = true, snap = true, ["csv-files"] = true}
+local KNOWN_CELL_OPTIONS = {canvas = true, snap = true, files = true, ["csv-files"] = true}
 for key, _ in pairs(qPyodideDefaultCellOptions) do KNOWN_CELL_OPTIONS[key] = true end
 for _, format in ipairs(autoexecFormats) do KNOWN_CELL_OPTIONS[format .. "-autoexec"] = true end
 

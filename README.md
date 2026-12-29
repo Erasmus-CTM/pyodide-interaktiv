@@ -22,7 +22,7 @@ Begin with code that produces something worth discussing. Ask students to predic
 
 - Explore how changing a parameter changes a plot.
 - Compare a numerical result with a hand calculation.
-- Let students [open a CSV file and download their results](docs/reference.md#csv-files) with `#| csv-files: true`.
+- Let students [import local files and download Python results](docs/reference.md#file-import-and-export) with `#| files: true`. Set allowed extensions and a size limit for the page.
 - Complete a short loop and explain its output.
 - Let students add their own experiment after a worked example.
 

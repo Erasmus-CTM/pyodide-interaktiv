@@ -1349,7 +1349,7 @@ class EditorUnit {
       };
       qpyodideExecutionBusy = false;
       qpyodideSetRunButtonsEnabled(true);
-      if (globalThis.qpyodideCsvPanel) window.dispatchEvent(new Event("qpyodide-files-changed"));
+      if (globalThis.qpyodideFilePanel) window.dispatchEvent(new Event("qpyodide-files-changed"));
       if (stopControl) {
         const restore = () => {
           if ((document.activeElement === document.body || document.activeElement === stopControl) && this.runButton.isConnected)
@@ -1523,8 +1523,8 @@ class InteractiveCell extends BaseCell {
     details.appendChild(summary);
 
     // One file panel per opted-in cell, also serving its extra editor.
-    if (this.options["csv-files"] === "true") {
-      details.appendChild(qpyodideCsvPanel());
+    if (this.options.files) {
+      details.appendChild(qpyodideFilePanel(this.options.files));
     }
 
     // Main editor

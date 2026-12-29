@@ -2,7 +2,7 @@
 
 ## Unreleased (2.0.0 with step 8)
 
-- Authors can enable [CSV files](docs/reference.md#csv-files) for one interactive cell or a whole page. Students can open local measurements in Python and download the files their code creates.
+- Authors can enable [file import and export](docs/reference.md#file-import-and-export) for a cell or page, choose extensions and set a size limit. Students can work with local text and binary files and download their Python results.
 
 - The standalone installation ships ctm-libs `aa48363`, matching CTM Assessment. Checked marks survive display updates, sorting controls stay off paper and mathematics input help shows `e` and `i`. Python windows and their runtime are unchanged.
 

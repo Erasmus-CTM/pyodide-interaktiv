@@ -33,12 +33,15 @@ const CELLS = {
 };
 const PAGES = {
   'none': header() + H.cell(CELLS.none),
-  'csv': header() + H.cell([
+  'files': header('  allowed-extensions: [csv, npy, bin]\n  max-file-size: 1\n') + H.cell([
     'import numpy as np',
     'data = np.genfromtxt("måling.csv", delimiter=";", skip_header=1)',
     'print(data.shape)',
-    'np.savetxt("result.csv", data * 2, delimiter=";", fmt="%.1f")'
-  ].join('\n'), '#| csv-files: true\n') + H.cell(CELLS.none),
+    'np.savetxt("result.csv", data * 2, delimiter=";", fmt="%.1f")',
+    'np.save("result.npy", data)',
+    'np.savez("excluded.npz", data)',
+    'np.zeros(1048577, dtype="uint8").tofile("large.bin")'
+  ].join('\n'), '#| files: true\n') + H.cell('import numpy as np\nprint(np.load("copy.NPY").tolist())'),
   'numpy': header() + H.cell(CELLS.numpy),
   'scipy': header() + H.cell(CELLS.scipy),
   'plot': header() + flat(CELLS.plot),
@@ -113,15 +116,15 @@ await check('a page without imports (the default, auto) fetches pyodide_http and
   noErrors(h); await once(h); await h.context.close();
 });
 
-await check('CSV files round-trip through the real worker without overwriting the first import', async () => {
-  const h = await ready('csv');
-  const panel = h.page.locator('.qpyodide-csv');
+await check('Text and binary files round-trip through the real worker without overwriting the first import', async () => {
+  const h = await ready('files');
+  const panel = h.page.locator('.qpyodide-files');
   assert.equal(await panel.count(), 1, 'only the first cell opted in');
   await panel.locator('summary').click();
-  const upload = async text => {
+  const upload = async (name, data) => {
     const chooser = h.page.waitForEvent('filechooser');
     await panel.locator('button').first().click();
-    await (await chooser).setFiles({name: 'måling.csv', mimeType: 'text/csv', buffer: Buffer.from(text)});
+    await (await chooser).setFiles({name, mimeType: 'application/octet-stream', buffer: Buffer.from(data)});
   };
   const download = async name => {
     await panel.locator('select').selectOption(name);
@@ -129,15 +132,34 @@ await check('CSV files round-trip through the real worker without overwriting th
     await panel.locator('button').last().click();
     const file = await pending;
     assert.equal(file.suggestedFilename(), name);
-    return fs.readFileSync(await file.path(), 'utf8');
+    return fs.readFileSync(await file.path());
   };
   const input = 't;h\r\n0;12.5\r\n1;13.0\r\n';
-  await upload(input);
-  assert.equal(await download('måling.csv'), input);
-  await upload('t;h\n0;1');
-  assert.equal(await download('måling-2.csv'), 't;h\n0;1');
+  assert.equal(await panel.locator('input').getAttribute('accept'), '.csv,.npy,.bin');
+  await upload('måling.csv', input);
+  assert.equal((await download('måling.csv')).toString(), input);
+  await upload('måling.csv', 't;h\n0;1');
+  assert.equal((await download('måling-2.csv')).toString(), 't;h\n0;1');
   assert.equal((await H.run(h)).text, '(2, 2)');
-  assert.equal(await download('result.csv'), '0.0;25.0\n2.0;26.0\n');
+  assert.equal((await download('result.csv')).toString(), '0.0;25.0\n2.0;26.0\n');
+  assert.equal(await panel.locator('option[value="excluded.npz"]').count(), 0);
+  const array = await download('result.npy');
+  await upload('copy.NPY', array);
+  assert.deepEqual(await download('copy.NPY'), array);
+  assert.equal((await H.run(h, 2)).text, '[[0.0, 12.5], [1.0, 13.0]]');
+  const full = Buffer.alloc(1048576, 0xff);
+  full[1] = 0;
+  await upload('full.bin', full);
+  assert.deepEqual(await download('full.bin'), full);
+  const status = panel.locator('[role=status]');
+  await upload('large-input.bin', Buffer.alloc(1048577));
+  assert.match(await status.innerText(), /1 MiB/);
+  await upload('excluded.txt', 'text');
+  assert.match(await status.innerText(), /allowed extension/);
+  await panel.locator('select').selectOption('large.bin');
+  await panel.locator('button').last().click();
+  await status.filter({hasText: '1 MiB'}).waitFor();
+  assert.equal(await panel.locator('option[value="large-input.bin"],option[value="excluded.txt"]').count(), 0);
   noErrors(h); await h.context.close();
 });
 

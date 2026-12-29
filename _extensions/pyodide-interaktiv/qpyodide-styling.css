@@ -990,8 +990,8 @@ button.matplotlib-toolbar-button.qpyodide-toolbar-button-active:hover {
   text-overflow: ellipsis;
 }
 
-/* Optional CSV controls share the editor width on a phone. */
-.qpyodide-csv {
+/* Optional file controls share the editor width on a phone. */
+.qpyodide-files {
   margin-block: .5rem;
   padding: .55rem .75rem;
   font-size: .9rem;
@@ -999,19 +999,19 @@ button.matplotlib-toolbar-button.qpyodide-toolbar-button-active:hover {
   border-radius: .35rem;
   overflow-wrap: anywhere;
 }
-.qpyodide-csv summary { cursor: pointer; font-weight: 600; }
-.qpyodide-csv[open] summary { margin-bottom: .4rem; }
-.qpyodide-csv-controls {
+.qpyodide-files summary { cursor: pointer; font-weight: 600; }
+.qpyodide-files[open] summary { margin-bottom: .4rem; }
+.qpyodide-files-controls {
   display: flex;
   flex-wrap: wrap;
   gap: .5rem;
   margin-block: .55rem;
 }
-.qpyodide-csv select {
+.qpyodide-files select {
   flex: 1 1 12rem;
   min-width: 0;
   max-width: 100%;
   color: var(--bs-body-color, inherit);
   background: var(--bs-body-bg, white);
 }
-@media print { .qpyodide-csv { display: none; } }
+@media print { .qpyodide-files { display: none; } }

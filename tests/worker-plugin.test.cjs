@@ -182,7 +182,7 @@ test('auto: the module name in the note is a plain name (never markup), and a fa
   assert.deepEqual(result.entries.map(e => e.type), ['stderr']);
 });
 
-test('CSV transfers keep the original bytes and choose a free name, even for a repeated import', () => {
+test('File transfers keep the original bytes and choose a free name, even for a repeated import', () => {
   const files = new Map([['folder.csv', 'dir'], ['alias.csv', 'link'], ['.hidden.csv', 'file'], ['data.txt', 'file']]);
   const py = {FS: {
     readdir(dir) { assert.equal(dir, '.'); return [...files.keys()]; },
@@ -195,22 +195,35 @@ test('CSV transfers keep the original bytes and choose a free name, even for a r
     }
   }};
   const {registered,worker} = plugin(py);
-  const csv = registered.commands.csvFiles;
+  const transfer = registered.commands.transferFiles;
+  const policy = {extensions: ['csv', 'jpeg', 'h5'], maxMiB: 7 / 1048576};
   const bytes = vm.runInNewContext('new Uint8Array([239,187,191,10,13,0,255])', worker);
-  const add = filename => csv({action: 'import', filename, bytes});
-  const get = filename => csv({action: 'download', filename});
+  const add = filename => transfer({policy, action: 'import', filename, bytes});
+  const get = filename => transfer({policy, action: 'download', filename});
   assert.equal(add('måling.CSV').name, 'måling.CSV');
   assert.equal(add('måling.CSV').name, 'måling-2.CSV');
   assert.equal(add('måling.CSV').name, 'måling-3.CSV');
-  assert.equal(get('måling.CSV').bytes, bytes);
+  assert.equal(get('måling.CSV'), bytes);
   for (const name of ['../file.csv', 'dir/file.csv', 'dir\\file.csv', '.hidden.csv', 'log.txt', 'a\0b.csv']) {
     assert.equal(add(name).error, 'name');
     assert.equal(get(name).error, 'name');
   }
   for (const name of ['folder.csv', 'alias.csv', 'gone.csv']) assert.equal(get(name).error, 'missing');
-  assert.deepEqual(csv({action:'list'}), ['måling-2.CSV','måling-3.CSV','måling.CSV']);
-  const large = vm.runInNewContext('new Uint8Array(10 * 1024 * 1024 + 1)', worker);
-  assert.equal(csv({action:'import',filename:'big.csv',bytes:large}).error,'size');
+  assert.deepEqual(transfer({policy, action:'list'}), ['måling-2.CSV','måling-3.CSV','måling.CSV']);
+  for (const name of ['img.one.JPEG', 'a.h5']) {
+    assert.equal(add(name).name, name);
+    assert.equal(add(name).name, name.replace(/\.(?=[^.]+$)/, '-2.'));
+    assert.equal(get(name), bytes);
+  }
+  const unrestricted = name => transfer({policy: {maxMiB: 10}, action: 'import', filename: name, bytes});
+  assert.equal(unrestricted('LICENSE').name, 'LICENSE');
+  assert.equal(unrestricted('LICENSE').name, 'LICENSE-2');
+  assert.equal(unrestricted('archive.tar.gz').name, 'archive.tar.gz');
+  for (const name of ['.', '..', '.config', '../LICENSE', 'd:/file', 'a\\file', 'a\nb', '']) {
+    assert.equal(unrestricted(name).error, 'name');
+  }
+  const large = vm.runInNewContext('new Uint8Array(8)', worker);
+  assert.equal(transfer({policy, action:'import',filename:'big.csv',bytes:large}).error,'size');
   files.set('big.csv', large);
   assert.equal(get('big.csv').error,'size');
 });

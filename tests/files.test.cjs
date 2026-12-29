@@ -4,16 +4,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {JSDOM} = require('jsdom');
 
-const source = fs.readFileSync(path.join(__dirname, '../_extensions/pyodide-interaktiv/qpyodide-csv.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../_extensions/pyodide-interaktiv/qpyodide-files.js'), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('CSV panel waits for Python, tracks output, downloads only on request and clears on restart', async t => {
+test('File panel waits for Python, tracks output, downloads only on request and clears on restart', async t => {
   const dom = new JSDOM('<body/>', {runScripts: 'outside-only'});
   t.after(() => dom.window.close());
   const w = dom.window;
   w.qpyodideLang = 'nb';
   w.eval(source);
-  const panel = w.qpyodideCsvPanel();
+  const policy = {extensions: ['csv', 'jpeg'], maxMiB: 0.5};
+  const panel = w.qpyodideFilePanel(policy);
   w.document.body.append(panel);
   const [open, download] = panel.querySelectorAll('button');
   const files = panel.querySelector('select');
@@ -27,7 +28,8 @@ test('CSV panel waits for Python, tracks output, downloads only on request and c
     return 'blob:test';
   };
   w.HTMLAnchorElement.prototype.click = function () { downloads.push(this.download); };
-  w.qpyodideReady = Promise.resolve({csvFiles(action, filename, bytes) {
+  w.qpyodideReady = Promise.resolve({transferFiles(action, limits, filename, bytes) {
+    assert.equal(limits, policy);
     if (action === 'list') return names.slice();
     if (action === 'import') {
       assert.deepEqual(bytes, data);
@@ -35,7 +37,7 @@ test('CSV panel waits for Python, tracks output, downloads only on request and c
       return {name: filename};
     }
     assert.equal(action, 'download');
-    return {bytes: data};
+    return data;
   }});
   panel.open = true;
   assert.ok(open.disabled && download.disabled);
@@ -43,7 +45,9 @@ test('CSV panel waits for Python, tracks output, downloads only on request and c
   w.dispatchEvent(new w.Event('qpyodide-startup-done'));
   await tick();
   assert.ok(!open.disabled && download.disabled);
-  assert.equal(open.textContent, 'Åpne CSV');
+  assert.equal(open.textContent, 'Åpne fil');
+  assert.equal(input.accept, '.csv,.jpeg');
+  assert.match(panel.textContent, /0.5 MiB per fil/);
   const file = {name:'<b>måling.csv', size:data.length, arrayBuffer: async () => data.buffer};
   Object.defineProperty(input, 'files', {value:[file]});
   input.onchange();
@@ -51,18 +55,23 @@ test('CSV panel waits for Python, tracks output, downloads only on request and c
   assert.equal(files.value, file.name);
   assert.equal(panel.querySelector('b'), null);
   assert.ok(status.textContent.includes(file.name));
-  names.push('result.csv');
+  names.push('result.JPEG');
   w.dispatchEvent(new w.Event('qpyodide-files-changed'));
   await tick();
   assert.equal(files.options.length, 2);
   assert.deepEqual(downloads, []);
-  files.value = 'result.csv';
+  files.value = 'result.JPEG';
   download.click();
   await tick();
-  assert.deepEqual(downloads, ['result.csv']);
-  file.size = 11 * 1024 * 1024;
+  assert.deepEqual(downloads, ['result.JPEG']);
+  file.arrayBuffer = () => assert.fail('rejected before reading');
+  file.name = 'unlisted.png';
   input.onchange();
-  assert.match(status.textContent, /10 MiB/);
+  assert.match(status.textContent, /filtype/);
+  file.name = 'large.JPEG';
+  file.size = 512 * 1024 + 1;
+  input.onchange();
+  assert.match(status.textContent, /0.5 MiB/);
   assert.equal(names.length, 2);
   w.qpyodideStartupPhaseDone = false;
   w.dispatchEvent(new w.Event('qpyodide-runtime-restart'));
