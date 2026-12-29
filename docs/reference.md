@@ -20,6 +20,55 @@ extra editor — handy under read-only examples).
 
 ---
 
+## CSV files
+
+Add `#| csv-files: true` to an interactive cell. To show the controls throughout
+a page, set `csv-files: true` under `pyodide:` in the page header. A cell can opt
+out with `#| csv-files: false`. The controls are off by default and absent in
+exam output mode.
+
+For example, save these three lines on your computer as `tank.csv`.
+
+```csv
+time_s,level_cm
+0,10
+2,12.5
+```
+
+Open **CSV files** above the editor and choose **Open CSV**. Select `tank.csv`
+and check the name shown. Run this example, select `metres.csv` in the file
+list and choose **Download CSV**. The second column now gives the water level
+in metres.
+
+````markdown
+```{.pyodide-python}
+#| label: tank-units
+#| csv-files: true
+import numpy as np
+
+data = np.genfromtxt("tank.csv", delimiter=",", skip_header=1)
+data[:, 1] = data[:, 1] / 100
+np.savetxt("metres.csv", data, delimiter=",", fmt="%.3f",
+           header="time_s,level_m", comments="")
+```
+````
+
+- **Which file?** The picker copies the bytes into Python's current working
+  directory. Use the displayed name in Python. If `tank.csv` already exists,
+  another import becomes `tank-2.csv`, then `tank-3.csv`. The browser keeps
+  your original file on your computer. As in Jupyter, Python can overwrite a
+  working copy. Use a new name for results.
+- **Which data?** The panel lists ordinary, non-hidden `.csv` files in the
+  current directory and refreshes after a run. Each transfer is limited to
+  10 MiB. Python handles the encoding, header, separator and decimal format.
+- **What persists?** All cells on the page share these files. Download what
+  you need before reloading, leaving the page or restarting Python. Saving
+  code or exporting a notebook does not include the files. Put the input
+  files in Jupyter's working directory to run the same code there.
+- **Privacy.** Opening and downloading files needs no server. Choose only
+  data you trust the page's code to read. Printed values and code may be
+  included if you request AI feedback.
+
 ## AI Feedback
 
 ### Getting feedback
@@ -68,6 +117,7 @@ Can be disabled via `feedback-hints: false`.
 | `eval` / `echo` / `include` | — | as in Quarto: `eval: false` shows the code as Python source that never runs; `echo: false` makes an `output` cell, `include: false` a `setup` cell. Fall back to the document's `eval:`, `echo:` and `include:` when unset |
 | `task` / `feedback-context` / `feedback-policy` | — | for AI feedback: the assignment, the prose it may use, and the policy (see [Shared AI feedback](#shared-ai-feedback-integration-branch)) |
 | `save` / `local-storage` | — | `true` or `false`: keep this cell's code in the browser, or not, whatever the page's setting (see [Local-storage autosave](#local-storage-autosave-local-storage)) |
+| `csv-files` | `false` | Show [CSV files](#csv-files) above the editor. Overrides the page setting. |
 | `canvas` | — | `false`: keep the cell's plots as images, without the interactive toolbar |
 | `snap` | — | `false`: no snapping cursor on the cell's interactive plots |
 
@@ -100,6 +150,7 @@ pyodide:
   base-url: https://cdn.jsdelivr.net/pyodide/v0.28.3/   # optional; WebAgg plots need Pyodide 0.28+
   build-variant: full
   show-startup-message: true
+  csv-files: false               # opt in above every interactive editor
   feedback: true                 # show AI feedback buttons (default: true)
   feedback-storage: session      # default: session | local
   feedback-hints: true           # progressive hints (default: true)
@@ -121,7 +172,7 @@ the `_metadata.yml` files and the page's front matter each contribute their
 keys, the nearest winning, so a page that sets `pyodide: lang: de` keeps the
 project's `feedback: false` (before 1.9 a page's own `pyodide:` map replaced
 the project's). The on/off options (`show-startup-message`, `feedback`,
-`feedback-hints`, `local-storage`, `html-autoexec`) take `true`, `false`,
+`feedback-hints`, `csv-files`, `local-storage`, `html-autoexec`) take `true`, `false`,
 `1` or `0` (`preload-packages` also takes `auto`); any other value warns once and uses the default (before, a
 value such as `feedback: yes` broke the page's script). A key that looks
 like a credential (`api-key`, `token`, `secret`, …) stops the render:

@@ -71,13 +71,18 @@ test('strict: true stops the render on a misspelt cell option and names it',{ski
 }));
 
 test('strict: true builds a page whose cells use only cell options',{skip},()=>withProject({
- '_quarto.yml':project('pyodide:\n  feedback: false\n',true),
- 'page.qmd':page(['#| label: total\n#| autorun: true\n#| read-only: true\nprint(1)\n'])
+ '_quarto.yml':project('pyodide:\n  feedback: false\n  csv-files: true\n',true),
+ 'page.qmd':page(['#| label: total\n#| csv-files: false\n#| autorun: true\n#| read-only: true\nprint(1)\n', '#| label: data\nprint(2)\n'])
 },dir=>{
  const r=render(dir);
  assert.equal(r.status,0,r.log);
  assert.equal(warnings(r.log),0);
  assert.equal(fs.existsSync(path.join(dir,'page.html')),true);
+ const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+ assert.match(html,/qpyodide-csv\.js/);
+ const cells=JSON.parse(html.match(/globalThis.qpyodideCellDetails = (.+);/)[1]);
+ assert.equal(cells[0].options['csv-files'],undefined);
+ assert.equal(cells[1].options['csv-files'],'true');
 }));
 
 // Every key the extension reads under `pyodide:`, with a value it takes.
@@ -104,3 +109,25 @@ test('strict: true stops the render on a misspelt key under pyodide: and builds 
   assert.match(r.log,/- pyodide: unknown option feedbak \(_quarto\.yml\) is ignored\. Known options: stop-after, lang, save, base-url/);
  });
 });
+
+test('CSV controls are opt-in, preserve saved work, and stay out of exam mode', {skip},()=>withProject({
+ '_quarto.yml':project('pyodide:\n  feedback: false\n',true),
+ 'page.qmd':page(['#| label: data\nprint(1)\n'])
+},dir=>{
+ function read(){
+  const r=render(dir);
+  assert.equal(r.status,0,r.log);
+  const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+  const saved=JSON.parse(html.match(/id="ctm-store-manifest">([^<]+)<\/script>/)[1]).exercises;
+  const cells=JSON.parse(html.match(/globalThis.qpyodideCellDetails = (.+);/)[1]);
+  return {saved, panel:html.includes('qpyodide-csv.js'), enabled:cells[0].options['csv-files']};
+ }
+ const initial=read();
+ assert.equal(initial.panel,false);
+ fs.writeFileSync(path.join(dir,'page.qmd'),page(['#| label: data\n#| csv-files: true\nprint(1)\n']));
+ assert.deepEqual(read(),{saved:initial.saved,panel:true,enabled:'true'});
+ fs.writeFileSync(path.join(dir,'_quarto.yml'),project('pyodide:\n  feedback: false\n  output-mode: exam\n  csv-files: true\n',true));
+ const exam=read();
+ assert.equal(exam.panel,false);
+ assert.equal(exam.enabled,undefined);
+}));

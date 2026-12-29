@@ -181,3 +181,36 @@ test('auto: the module name in the note is a plain name (never markup), and a fa
   const result = await p.registered.commands.runCell({code: 'IMPORT matplotlib', lateNote: NOTE});
   assert.deepEqual(result.entries.map(e => e.type), ['stderr']);
 });
+
+test('CSV transfers keep the original bytes and choose a free name, even for a repeated import', () => {
+  const files = new Map([['folder.csv', 'dir'], ['alias.csv', 'link'], ['.hidden.csv', 'file'], ['data.txt', 'file']]);
+  const py = {FS: {
+    readdir(dir) { assert.equal(dir, '.'); return [...files.keys()]; },
+    lstat(name) { return {mode: files.get(name), size: files.get(name)?.length}; },
+    isFile(mode) { return mode !== 'dir' && mode !== 'link'; },
+    readFile(name) { return files.get(name); },
+    writeFile(name, data) {
+      assert.equal(files.has(name), false);
+      files.set(name, data);
+    }
+  }};
+  const {registered,worker} = plugin(py);
+  const csv = registered.commands.csvFiles;
+  const bytes = vm.runInNewContext('new Uint8Array([239,187,191,10,13,0,255])', worker);
+  const add = filename => csv({action: 'import', filename, bytes});
+  const get = filename => csv({action: 'download', filename});
+  assert.equal(add('måling.CSV').name, 'måling.CSV');
+  assert.equal(add('måling.CSV').name, 'måling-2.CSV');
+  assert.equal(add('måling.CSV').name, 'måling-3.CSV');
+  assert.equal(get('måling.CSV').bytes, bytes);
+  for (const name of ['../file.csv', 'dir/file.csv', 'dir\\file.csv', '.hidden.csv', 'log.txt', 'a\0b.csv']) {
+    assert.equal(add(name).error, 'name');
+    assert.equal(get(name).error, 'name');
+  }
+  for (const name of ['folder.csv', 'alias.csv', 'gone.csv']) assert.equal(get(name).error, 'missing');
+  assert.deepEqual(csv({action:'list'}), ['måling-2.CSV','måling-3.CSV','måling.CSV']);
+  const large = vm.runInNewContext('new Uint8Array(10 * 1024 * 1024 + 1)', worker);
+  assert.equal(csv({action:'import',filename:'big.csv',bytes:large}).error,'size');
+  files.set('big.csv', large);
+  assert.equal(get('big.csv').error,'size');
+});

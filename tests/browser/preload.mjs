@@ -33,6 +33,12 @@ const CELLS = {
 };
 const PAGES = {
   'none': header() + H.cell(CELLS.none),
+  'csv': header() + H.cell([
+    'import numpy as np',
+    'data = np.genfromtxt("måling.csv", delimiter=";", skip_header=1)',
+    'print(data.shape)',
+    'np.savetxt("result.csv", data * 2, delimiter=";", fmt="%.1f")'
+  ].join('\n'), '#| csv-files: true\n') + H.cell(CELLS.none),
   'numpy': header() + H.cell(CELLS.numpy),
   'scipy': header() + H.cell(CELLS.scipy),
   'plot': header() + flat(CELLS.plot),
@@ -105,6 +111,34 @@ await check('a page without imports (the default, auto) fetches pyodide_http and
   assert.equal((await H.run(h)).text, '42');
   assert.deepEqual(fetched(h), names(START), 'nothing more for the run');
   noErrors(h); await once(h); await h.context.close();
+});
+
+await check('CSV files round-trip through the real worker without overwriting the first import', async () => {
+  const h = await ready('csv');
+  const panel = h.page.locator('.qpyodide-csv');
+  assert.equal(await panel.count(), 1, 'only the first cell opted in');
+  await panel.locator('summary').click();
+  const upload = async text => {
+    const chooser = h.page.waitForEvent('filechooser');
+    await panel.locator('button').first().click();
+    await (await chooser).setFiles({name: 'måling.csv', mimeType: 'text/csv', buffer: Buffer.from(text)});
+  };
+  const download = async name => {
+    await panel.locator('select').selectOption(name);
+    const pending = h.page.waitForEvent('download');
+    await panel.locator('button').last().click();
+    const file = await pending;
+    assert.equal(file.suggestedFilename(), name);
+    return fs.readFileSync(await file.path(), 'utf8');
+  };
+  const input = 't;h\r\n0;12.5\r\n1;13.0\r\n';
+  await upload(input);
+  assert.equal(await download('måling.csv'), input);
+  await upload('t;h\n0;1');
+  assert.equal(await download('måling-2.csv'), 't;h\n0;1');
+  assert.equal((await H.run(h)).text, '(2, 2)');
+  assert.equal(await download('result.csv'), '0.0;25.0\n2.0;26.0\n');
+  noErrors(h); await h.context.close();
 });
 
 await check('narrow screens keep the notebook controls in view and editors have distinct names', async () => {

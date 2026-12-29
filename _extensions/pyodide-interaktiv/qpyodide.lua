@@ -129,6 +129,7 @@ local showStartUpMessage = "true"
 -- "auto" (default), true or false.
 local preloadPackages = '"auto"'
 local examOutput = "false"
+local csvFiles, needsCsvPanel = false, false
 local stopAfter = 20
 
 -- Define an empty string if no packages need to be installed.
@@ -560,7 +561,7 @@ end
 -- `pyodide:` next to the HTML settings.
 local SETTINGS_KEYS = {
   "base-url", "build-variant", "home-dir", "show-startup-message", "preload-packages",
-  "output-mode", "feedback", "feedback-hints", "feedback-storage", "pdf-fallback",
+  "output-mode", "csv-files", "feedback", "feedback-hints", "feedback-storage", "pdf-fallback",
   "local-storage", "local-storage-epoch", "packages",
 }
 for _, format in ipairs(autoexecFormats) do table.insert(SETTINGS_KEYS, format .. "-autoexec") end
@@ -596,6 +597,7 @@ local function setPyodideOptionsFromSettings(meta)
   homeDir = text("home-dir") or homeDir
   showStartUpMessage = tostring(onOff("show-startup-message", true))
   preloadPackages = preloadSetting()
+  csvFiles = onOff("csv-files", false)
   stopAfter = ctm.runtime.stopAfter("pyodide")
   examOutput = tostring(S.choice("pyodide", "output-mode", {"rich", "exam"}, {default = "rich"}) == "exam")
   -- Feedback is on unless pyodide: feedback: false, and only in builds with
@@ -830,23 +832,25 @@ local function ensurePyodideSetup()
   local function module(file, afterBody)
     return {path = quarto.utils.resolve_path(file), attribs = {type = "module"}, afterBody = afterBody or nil}
   end
+  local scripts = {
+    module("qpyodide-locale.js"),
+    module("qpyodide-storage.js"),
+    module("qpyodide-document-status.js"),
+    module("qpyodide-storage-settings.js"),
+    module("qpyodide-worker-plugin.js"),
+    module("qpyodide-document-engine-initialization.js"),
+    module("qpyodide-webagg.js"),
+    module("qpyodide-canvas-plots.js"),
+  }
+  if needsCsvPanel then table.insert(scripts, module("qpyodide-csv.js", true)) end
+  table.insert(scripts, module("qpyodide-cell-classes.js", true))
+  table.insert(scripts, module("qpyodide-cell-initialization.js", true))
   ctm.deps.html({
     name = "pyodide-interaktiv",
     resources = {quarto.utils.resolve_path("qpyodide-worker-module.js")},
     version = extensionVersion(),
     stylesheets = {quarto.utils.resolve_path("qpyodide-webagg.css"), quarto.utils.resolve_path("qpyodide-styling.css")},
-    scripts = {
-      module("qpyodide-locale.js"),
-      module("qpyodide-storage.js"),
-      module("qpyodide-document-status.js"),
-      module("qpyodide-storage-settings.js"),
-      module("qpyodide-worker-plugin.js"),
-      module("qpyodide-document-engine-initialization.js"),
-      module("qpyodide-webagg.js"),
-      module("qpyodide-canvas-plots.js"),
-      module("qpyodide-cell-classes.js", true),
-      module("qpyodide-cell-initialization.js", true),
-    }
+    scripts = scripts
   })
   -- The AI feedback adapter, only when feedback is on.
   if feedbackEnabled == "true" then
@@ -1650,6 +1654,16 @@ local storeHashCounts = {}
 local function finalizePendingCell(entry)
   missingPyodideCell = false
   qPyodideCounter = qPyodideCounter + 1
+  -- File controls are presentation only. Enabling them must preserve saved code.
+  local csv = entry.options["csv-files"]
+  entry.options["csv-files"] = nil
+  if csv == nil then csv = csvFiles
+  elseif csv == "true" or csv == "1" then csv = true
+  elseif csv == "false" or csv == "0" then csv = false
+  else
+    quarto.log.warning("pyodide-interaktiv: #| csv-files expects true or false")
+    csv = false
+  end
   local epoch = storageEpoch()
   local source = pandoc.utils.sha1(entry.code .. "\n" .. quarto.json.encode(entry.options) .. "\n" .. epoch):sub(1, 16)
   local id = tostring(entry.options["label"] or ""):match("^%s*(.-)%s*$")
@@ -1679,6 +1693,10 @@ local function finalizePendingCell(entry)
     entry.options["ctm-store-source"] = source
     entry.options["ctm-store-save"] = record.save
     if interactive then
+      if csv and examOutput ~= "true" then
+        entry.options["csv-files"] = "true"
+        needsCsvPanel = true
+      end
       local extraSource = pandoc.utils.sha1(source .. ":extra"):sub(1, 16)
       local extra = ctm.ui.exercise({component = "pyodide-interaktiv", id = "extra:" .. id, source = extraSource, save = save})
       entry.options["ctm-extra-source"] = extraSource
@@ -1760,7 +1778,8 @@ end
 
 -- The `#|` options a cell reads: the defaults above (Quarto's own names among them), the
 -- `<format>-autoexec` keys, and `canvas` and `snap`, which qpyodide-canvas-plots.js reads.
-local KNOWN_CELL_OPTIONS = {canvas = true, snap = true}
+-- csv-files is resolved after computing the saved-code identity.
+local KNOWN_CELL_OPTIONS = {canvas = true, snap = true, ["csv-files"] = true}
 for key, _ in pairs(qPyodideDefaultCellOptions) do KNOWN_CELL_OPTIONS[key] = true end
 for _, format in ipairs(autoexecFormats) do KNOWN_CELL_OPTIONS[format .. "-autoexec"] = true end
 

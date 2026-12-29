@@ -329,9 +329,37 @@ registerPlugin(function (api) {
     if (!plotSession) throw Error("Plot session ended");
     return plotSession(action, JSON.stringify(payload));
   }
+  // The UI requests explicit transfers, never Python source. Match Python's
+  // current directory. Only transfer ordinary files, without following links.
+  function csvFiles({action, filename, bytes}) {
+    const fs = api.pyodide().FS;
+    const limit = 10 * 1024 * 1024;
+    const valid = name => typeof name === "string" && /^[^./\\:\x00-\x1f\x7f][^/\\:\x00-\x1f\x7f]*\.csv$/i.test(name);
+    const names = fs.readdir(".");
+    const regular = name => valid(name) && fs.isFile(fs.lstat(name).mode);
+    if (action === "list") return names.filter(regular).sort();
+    if (!valid(filename)) return {error: "name"};
+    if (action === "import") {
+      if (!(bytes instanceof Uint8Array) || bytes.byteLength > limit) return {error: "size"};
+      const taken = new Set(names);
+      let name = filename;
+      for (let i = 2; taken.has(name); i++) name = filename.slice(0, -4) + "-" + i + filename.slice(-4);
+      // The worker serializes commands. No other cell can create this name
+      // between readdir and writeFile, which run synchronously.
+      fs.writeFile(name, bytes);
+      return {name};
+    }
+    if (action === "download" && names.includes(filename) && regular(filename)) {
+      if (fs.lstat(filename).size > limit) return {error: "size"};
+      return {bytes: fs.readFile(filename)};
+    }
+    return {error: "missing"};
+  }
+
   return {
     stage1: INPUT_HOOK,
     commands: {
+      csvFiles,
       plotEvent,
       prepareCell: async msg => {
         const pyodide = api.pyodide();
