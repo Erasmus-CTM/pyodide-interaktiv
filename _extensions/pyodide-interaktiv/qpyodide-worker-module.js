@@ -624,14 +624,28 @@ registerPlugin(function (api) {
     return {error: "missing"};
   }
 
+  // Keep the library outside the learner's file area and persistence quota.
+  let dataInstalled = false;
+  function installData({source}) {
+    const py = api.pyodide();
+    const folder = py.runPython("__import__('sysconfig').get_path('purelib')");
+    py.FS.writeFile(folder + "/ctm_data.py", source);
+    dataInstalled = true;
+  }
+
   return {
     stage1: INPUT_HOOK,
     commands: {
+      installData,
       transferFiles,
       plotEvent,
       prepareCell: async msg => {
         const pyodide = api.pyodide();
-        await pyodide.loadPackagesFromImports(msg.code);
+        // Also cover edited cells and pages with background preload disabled.
+        let imports = msg.code;
+        if (dataInstalled && /\bctm_data\b/.test(msg.code)) imports += "\nimport numpy";
+        if (dataInstalled && /\.plot\s*\(/.test(msg.code)) imports += "\nimport matplotlib";
+        await pyodide.loadPackagesFromImports(imports);
         await ensurePlotSetup(pyodide);
       },
       runCell: (msg) => runCell(msg.code, msg.wantPickle, msg.examOutput, msg.lateNote)

@@ -1085,3 +1085,31 @@ Interactive `input()` requires a secure, cross-origin isolated page. Plain LAN
 HTTP supports Run and Stop and displays the input limitation. Oversized input
 stays editable with a validation message. Worker and plugin scripts are normal
 self-hosted files, so the exam build needs no blob worker URL.
+
+## Measurement CSV
+
+In this checkout run `quarto preview measurements.qmd` (Quarto 1.8.27 or
+later). For a CTM Assessment project with the same components installed,
+use the project's `ctm-assessment` filter in place of the standalone
+`pyodide-interaktiv` filter. The [example page](../measurements.qmd) uses
+the existing Files panel and needs no course server. Its editable cell
+is also a [plain Python script](../measurements.py). In a local Python
+environment install the matching ctm-libs checkout with
+`python -m pip install '../ctm-libs[plot]'` from this repository, then
+run `python measurements.py`.
+
+Include `from ctm_data import recording` in an **authored** Python cell.
+Quarto includes the reader once on pages mentioning `ctm_data`. Adding
+the first import in the browser on an unrelated page requires editing
+and rendering the source first. The worker installs the bundled module
+again on restart. Only imported data and Python outputs count towards
+the file quota. Use the exact name shown by Files, including any suffix
+added to avoid overwriting an earlier file.
+
+NumPy is required. A direct `.plot(...)` call on such a page requests
+Matplotlib too. For indirect plotting calls import `matplotlib.pyplot`
+explicitly. The local assets build needs the corresponding Pyodide
+packages in its subset and the assessment import collector supporting
+worker modules. Use `node tests/browser/measurements.mjs` with the
+[preload harness prerequisites](../tests/browser/preload-harness.mjs)
+to test a rendered local-assets page in Chromium.
