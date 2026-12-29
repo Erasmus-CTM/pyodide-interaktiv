@@ -792,6 +792,29 @@ local function includeFileInHTMLTag(location, file, tag)
 end
 
 
+-- Only pages whose authored cells mention the reader carry its Python source.
+-- Send it with the page so embedded pages and restarts need no extra fetch.
+local function includeMeasurementReader()
+  local reader, plot = false, false
+  for _, cell in ipairs(qPyodideCapturedCodeBlocks) do
+    reader = reader or cell.code:find("%f[%w_]ctm_data%f[^%w_]")
+    plot = plot or cell.code:find("%.plot%s*%(")
+  end
+  if not reader then return end
+  local file = io.open(ctm.path("python", "ctm_data.py"), "r")
+  if not file then ctm.fail("The measurement reader is missing. Update CTM Assessment: " .. INSTALL) end
+  local source = file:read("*a")
+  file:close()
+  local json = quarto.json.encode(source):gsub("<", "\\u003c")
+  quarto.doc.include_text("in-header", '<script type="application/json" id="qpyodide-data">' .. json .. '</script>')
+  local packages = plot and {"numpy", "matplotlib"} or {"numpy"}
+  if preloadPackages == '"auto"' then
+    ctm.python.add({packages = packages, origin = "ctm_data", group = "pyodide-interaktiv"})
+  end
+  local imports = rawget(_G, "__ctmAuthorImports")
+  if imports and imports.addModule then imports.addModule("ctm_data", packages) end
+end
+
 -- Setup Pyodide's pre-requisites once per document.
 local function ensurePyodideSetup()
 
@@ -802,6 +825,7 @@ local function ensurePyodideSetup()
 
   -- Otherwise, let's include the initialization script _once_
   hasDonePyodideSetup = true
+  includeMeasurementReader()
 
   -- The Python worker (ctm-libs: CTMWorker) and coi-serviceworker.js, which
   -- makes the page cross-origin isolated on hosts without COOP/COEP headers
@@ -877,7 +901,10 @@ local function ensurePyodideSetup()
     module("qpyodide-webagg.js"),
     module("qpyodide-canvas-plots.js"),
   }
-  if needsFilePanel then table.insert(scripts, module("qpyodide-files.js", true)) end
+  if needsFilePanel then
+    ctm.deps.html({name = "ctm-file-picker", scripts = {"runtime/file-picker.js"}})
+    table.insert(scripts, module("qpyodide-files.js", true))
+  end
   table.insert(scripts, module("qpyodide-cell-classes.js", true))
   table.insert(scripts, module("qpyodide-cell-initialization.js", true))
   ctm.deps.html({

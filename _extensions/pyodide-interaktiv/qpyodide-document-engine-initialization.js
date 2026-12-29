@@ -75,6 +75,8 @@ async function qpyodideFollowWorker(started, afterRestart) {
   let proxy;
   try {
     proxy = await started;
+    const data = document.getElementById("qpyodide-data");
+    if (data) await proxy.installData(JSON.parse(data.textContent));
     const panels = globalThis.qpyodideCellDetails?.map(cell => cell.options?.files).filter(Boolean);
     if (panels?.length) {
       const policy = {...panels[0]};
@@ -168,7 +170,7 @@ function qpyodideStartWorker() {
   examOutput: globalThis.qpyodideExamOutput === true,
   stopAfter: globalThis.qpyodideStopAfter || 20,
   showStatus: globalThis.qpyodideShowStartupMessage !== false,
-  commands: { transferFiles: ["action", "policy", "items"], plotEvent: ["action", "payload"], prepareCell: ["code"], runCell: ["code", "wantPickle", "examOutput", "lateNote"] },
+  commands: { installData: ["source"], transferFiles: ["action", "policy", "items"], plotEvent: ["action", "payload"], prepareCell: ["code"], runCell: ["code", "wantPickle", "examOutput", "lateNote"] },
   // Translated status texts for the worker (it doesn't know QP_L)
   messages: {
     loading:       QP_L.workerLoading,

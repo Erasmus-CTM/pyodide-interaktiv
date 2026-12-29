@@ -147,17 +147,12 @@ globalThis.qpyodideFilePanel = function (policy) {
       {maximumFractionDigits: 2}) + (mib ? " MiB" : " KiB");
   };
   const panel = element("details", "", "qpyodide-files ai-feedback-ignore");
-  const picker = element("input");
-  picker.type = "file";
-  picker.multiple = true;
-  picker.hidden = true;
   const suffixes = policy.extensions?.map(ext => "." + ext);
-  if (suffixes) picker.accept = suffixes.join(",");
   const limit = policy.maxMiB + " " + t.size;
   const rules = (suffixes ? t.allowed + ": " + suffixes.join(", ") + " · " : "") + limit;
   const drop = element("div", "", "qpyodide-files-drop");
   const open = button(t.open);
-  drop.append(open, picker, element("span", t.drop));
+  drop.append(open, element("span", t.drop));
   const usage = element("div", "", "qpyodide-files-usage");
   const meter = element("meter");
   meter.setAttribute("aria-label", t.used);
@@ -236,7 +231,6 @@ globalThis.qpyodideFilePanel = function (policy) {
     epoch++;
     revision++;
     busy = outside = false;
-    picker.value = "";
     status.textContent = globalThis.qpyodideStartupPhaseDone ? "" : t.ready;
     render([], 0);
     refresh();
@@ -308,11 +302,14 @@ globalThis.qpyodideFilePanel = function (policy) {
     }
   }
 
-  open.onclick = () => picker.click();
-  picker.onchange = () => {
-    const files = Array.from(picker.files);
-    picker.value = "";
-    transfer("import", files);
+  open.onclick = async () => {
+    const start = epoch;
+    try {
+      const files = await window.CTMFilePicker.pick({multiple: true, accept: suffixes?.join(",")});
+      if (files.length && epoch === start) await transfer("import", files);
+    } catch {
+      if (epoch === start) status.textContent = t.failed;
+    }
   };
   panel.ondragover = event => {
     if (!event.dataTransfer.types.includes("Files")) return;

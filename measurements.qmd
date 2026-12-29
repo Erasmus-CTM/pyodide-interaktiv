@@ -1,0 +1,67 @@
+---
+title: "When did the height change?"
+format: html
+filters: [pyodide-interaktiv]
+ai-feedback:
+  enabled: false
+pyodide:
+  allowed-extensions: [csv]
+---
+
+Run the cell with the filename empty to compare two **synthetic** recordings.
+Height is in centimetres. The points show when measurements were taken.
+How long was the last interval in each run? Two markers share one dotted
+line. Read their codes in the output.
+
+To use a Measurement CSV, open **Files**, choose the file and type its
+displayed name between the quotes. Run the cell again. All cells on this
+page share the files. A reload or Python restart clears them here.
+Keep the originals on your computer.
+
+```{.pyodide-python}
+#| files: true
+#| canvas: false
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from ctm_data import recording
+import matplotlib.pyplot as plt
+
+filename = ""  # Type a file name here, or leave empty for synthetic data.
+if filename:
+    run = recording(filename)
+else:
+    print("Synthetic recordings")
+    with TemporaryDirectory() as folder:
+        regular = Path(folder) / "synthetic-regular.csv"
+        regular.write_text("elapsed_ms,height_cm\n0,2\n100,4\n200,5\n")
+        reference = recording(regular)
+        print(reference.summary())
+        marked = Path(folder) / "synthetic-marked.csv"
+        marked.write_text(
+            "elapsed_ms,event,event_seq,height_cm,v_phase\n"
+            "0,0,0,2,\n80,4,1,,1\n80,5,2,,1\n"
+            "100,0,0,3,1\n260,0,0,6,1\n"
+        )
+        run = recording(marked)
+
+print(run.summary())
+for seq, t, code in zip(run.events.sequence, run.events.time, run.events.code):
+    print(f"Marker {seq} at {t} s, code {code}")
+ax = run.plot(markers=True)
+if not filename:
+    ax.plot(reference.time, reference["height_cm"], "o--", label="regular")
+    ax.legend()
+plt.show()
+```
+
+For the synthetic marked run, select the samples in phase 1 between 0.05
+and 0.3 seconds. Try printing the result at the end of the cell.
+
+```python
+keep = (run.time >= 0.05) & (run.time < 0.3) & (run["v_phase"] == 1)
+print(run["height_cm"][keep])
+```
+
+Use `run.elapsed_ms` for integer milliseconds. Other columns keep their
+original units. Missing state is `numpy.nan`. Markers have their own state
+in `run.events["v_phase"]` and never count as height measurements.

@@ -19,7 +19,12 @@ test('File panel waits for Python, tracks output, downloads only on request and 
   const [open, download, remove] = panel.querySelectorAll('button');
   const rows = () => [...panel.querySelectorAll('.qpyodide-files-list input')];
   const all = panel.querySelector('input[type=checkbox]');
-  const input = panel.querySelector('input[type=file]');
+  let selection = [];
+  w.CTMFilePicker = {pick: async options => {
+    assert.equal(options.multiple, true);
+    assert.equal(options.accept, '.csv,.jpeg');
+    return selection;
+  }};
   const status = panel.querySelector('[role=status]');
   const names = [];
   const downloads = [];
@@ -53,12 +58,12 @@ test('File panel waits for Python, tracks output, downloads only on request and 
   await tick();
   assert.ok(!open.disabled && download.disabled);
   assert.equal(open.textContent, 'Åpne filer');
-  assert.ok(input.multiple);
-  assert.equal(input.accept, '.csv,.jpeg');
+  await open.onclick();
+  assert.deepEqual(names, []);
   assert.match(panel.textContent, /0.5 MiB per fil/);
   const file = {name:'<b>måling.csv', size:data.length, arrayBuffer: async () => data.buffer};
-  Object.defineProperty(input, 'files', {value:[file]});
-  input.onchange();
+  selection = [file];
+  await open.onclick();
   await tick();
   assert.equal(rows()[0].value, file.name);
   assert.equal(panel.querySelector('meter').value, 3);
@@ -79,11 +84,11 @@ test('File panel waits for Python, tracks output, downloads only on request and 
   assert.deepEqual(downloads, ['result.JPEG']);
   file.arrayBuffer = () => assert.fail('rejected before reading');
   file.name = 'unlisted.png';
-  input.onchange();
+  await open.onclick();
   assert.match(status.textContent, /filtype/);
   file.name = 'large.JPEG';
   file.size = 512 * 1024 + 1;
-  input.onchange();
+  await open.onclick();
   assert.match(status.textContent, /0.5 MiB/);
   assert.equal(names.length, 2);
   w.confirm = message => {
