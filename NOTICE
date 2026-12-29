@@ -1,0 +1,15 @@
+pyodide-interaktiv: notices
+===========================
+
+pyodide-interaktiv is licensed AGPL-3.0-or-later (LICENSE).
+
+The notices are inside the extension folders, because `quarto add` copies only
+those:
+
+- _extensions/pyodide-interaktiv/NOTICE, with LICENSE and LICENSES/ in the same
+  folder: the upstream notice of coatless-quarto/pyodide (AGPL-3.0-or-later with
+  the Quarto Rendered Output Exception, "Copyright (C) 2023-2026 James J
+  Balamuta") and the files of this fork that carry the names of upstream files.
+- _extensions/ctm-libs/NOTICE and _extensions/ctm-libs/LICENSES/: the notices and
+  licence texts of what the generated copy of ctm-libs contains from other
+  projects. The copy is written by scripts/sync-ctm-libs.py; do not edit it here.

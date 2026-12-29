@@ -1,0 +1,91 @@
+pyodide-interaktiv: notices of derived and vendored material
+============================================================
+
+The CTM team's own code, and the generated copy of ctm-libs, are licensed
+AGPL-3.0-or-later (LICENSE, a copy of the repository's). This file lists what the
+repository contains from other projects: the upstream project, the exact upstream
+file, the upstream copyright line, the upstream licence statement as written, and
+the pinned upstream version or commit. It is inside the extension folder
+_extensions/pyodide-interaktiv/, with LICENSE and LICENSES/, because
+`quarto add` copies only the folders of _extensions/; paths below are those of
+the repository.
+
+1. coatless-quarto/pyodide (upstream of this fork)
+--------------------------------------------------
+
+Upstream: https://github.com/coatless-quarto/pyodide, by James Joseph Balamuta.
+Upstream licence: since upstream commit 9217dc9b376da1ec093d50d6091ba8d4772820a4
+(6 November 2026, "License under AGPL-3.0-or-later with a rendered-output
+exception"), checked 2026-12-12 against upstream commit
+d811d3c751976a5667076a52949853fa264912fb. Upstream's README states:
+  "pyodide is licensed under AGPL-3.0-or-later with an exception: what you write
+  and render with pyodide stays yours, along with the output, under any terms you
+  like."
+Upstream's LICENSE-EXCEPTION.md (full text: _extensions/pyodide-interaktiv/LICENSES/coatless-quarto-pyodide-LICENSE-EXCEPTION.md)
+begins:
+  "Additional permission under GNU AGPL version 3 section 7
+  (Quarto Rendered Output Exception, version 1.0)
+  Copyright (C) 2023-2026 James J Balamuta"
+Before that commit upstream had no LICENSE file.
+
+This fork began on 17 August 2026 (commit 8eb2116, "migration") with a copy of
+upstream's extension files; the upstream commit that copy was taken from is not
+recorded. The upstream files below carry the names of files of upstream's
+_extensions/pyodide/. For each, the closest upstream revision and the line-by-line
+similarity ratio (Python difflib) of the file in 8eb2116 and of the file now:
+
+  Upstream file                                 Closest upstream revision        8eb2116   now
+  _extensions/pyodide/qpyodide-monaco-editor-init.html   baa745f (2024-02-15)    1.00      0.80
+  _extensions/pyodide/qpyodide.lua                       002cec5 (2025-01-31)    0.72      0.26
+  _extensions/pyodide/qpyodide-document-settings.js      34a3f01 (2024-02-19)    0.54      0.38
+  _extensions/pyodide/_extension.yml                     002cec5 (2025-01-31)    0.53      0.40
+  _extensions/pyodide/qpyodide-document-status.js        42a3c97 (2024-02-13)    0.41      0.30
+  _extensions/pyodide/qpyodide-styling.css               1645f6c (2024-02-16)    0.16      0.13
+  _extensions/pyodide/qpyodide-document-engine-initialization.js   278e126 (2024-03-02)  0.07  0.06
+  _extensions/pyodide/qpyodide-cell-classes.js           23f39aa (2024-02-06)    0.03      0.01
+  _extensions/pyodide/qpyodide-cell-initialization.js    (no revision shares a line)  0   0
+
+Here the files are _extensions/pyodide-interaktiv/<same name>. The fork's file header
+of qpyodide.lua says "Clean rework of coatless-quarto/pyodide". The files with a low
+ratio are listed because they have the upstream names.
+The upstream copyright notice, "Copyright (C) 2023-2026 James J Balamuta", and the
+upstream licence statement above apply to what these files carry from upstream.
+The fork's own additions and changes (Web Worker architecture, AI feedback, canvas
+plots, multilingual support, and the rest) are AGPL-3.0-or-later (LICENSE).
+
+2. The generated copy of ctm-libs (_extensions/ctm-libs, _extensions/ai-feedback,
+   _extensions/pyodide-interaktiv/ctm-bootstrap.lua)
+------------------------------------------------------------------------------
+
+scripts/sync-ctm-libs.py writes these from Erasmus-CTM/ctm-libs at the commit in
+.github/ctm-libs-source.json; never edit them here. They hold ctm-libs' own
+NOTICE (_extensions/ctm-libs/NOTICE), the AGPL text (_extensions/ctm-libs/LICENSE) and licence texts (_extensions/ctm-libs/LICENSES/,
+and next to the vendored files), which list and carry what the generated copy contains
+from other projects: coi-serviceworker.js (MIT, "Copyright (c) 2021 Guido Zuidhof"; in this
+repository the file first came with 8eb2116 as _extensions/pyodide-interaktiv/coi-serviceworker.js,
+no upstream commit is recorded), Sortable.js 1.15.6 (MIT; ui/vendor/sortable.min.js, unchanged
+inside a wrapper that ctm-libs' scripts/vendor-sortable.cjs adds, so that a page's AMD loader
+does not take it), the packages bundled in
+feedback/anthropic-sdk.js (@anthropic-ai/sdk and its own copy of qs, with the SDK's MIT
+licence text, the vendored partial-json-parser, the code modified from host-environment, @opentelemetry/api, standardwebhooks, @stablelib/base64, fast-sha256) and the npm packages that assets.json names. Because
+the extension folders are copies, the NOTICE and the texts are shipped to everyone who
+installs this repository with `quarto add`; tests/notices.test.cjs fails when
+one of them is missing.
+
+3. Matplotlib WebAgg
+--------------------
+
+qpyodide-webagg.js and qpyodide-webagg.css adapt web_backend/js/mpl.js and
+web_backend/css/mpl.css from the Matplotlib 3.8.4 wheel in Pyodide 0.28.3.
+Copyright (c) 2012- Matplotlib Development Team. All Rights Reserved.
+The full Matplotlib licence appears at the beginning of qpyodide-webagg.js.
+The client uses the notebook worker, local icons, native ResizeObserver
+and styles scoped to the figure. The bundled observer fallback is omitted.
+A new figure does not take keyboard focus until the student clicks it or
+tabs to it.
+
+4. Nothing else
+---------------
+
+The other files of _extensions/pyodide-interaktiv/, _extensions/ai-feedback/ (a forwarder written by
+the CTM team), docs/, scripts/ and tests/ are the CTM team's, AGPL-3.0-or-later.
