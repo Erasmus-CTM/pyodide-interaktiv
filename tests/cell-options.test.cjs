@@ -71,13 +71,19 @@ test('strict: true stops the render on a misspelt cell option and names it',{ski
 }));
 
 test('strict: true builds a page whose cells use only cell options',{skip},()=>withProject({
- '_quarto.yml':project('pyodide:\n  feedback: false\n',true),
- 'page.qmd':page(['#| label: total\n#| autorun: true\n#| read-only: true\nprint(1)\n'])
+ '_quarto.yml':project('pyodide:\n  feedback: false\n  csv-files: true\n',true),
+ 'page.qmd':page(['#| label: total\n#| csv-files: false\n#| autorun: true\n#| read-only: true\nprint(1)\n', '#| label: data\nprint(2)\n'])
 },dir=>{
  const r=render(dir);
  assert.equal(r.status,0,r.log);
  assert.equal(warnings(r.log),0);
  assert.equal(fs.existsSync(path.join(dir,'page.html')),true);
+ const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+ assert.match(html,/qpyodide-files\.js/);
+ const cells=JSON.parse(html.match(/globalThis.qpyodideCellDetails = (.+);/)[1]);
+ assert.equal(cells[0].options['csv-files'],undefined);
+ assert.equal(cells[0].options.files,undefined);
+ assert.deepEqual(cells[1].options.files,{extensions:['csv'],maxMiB:10,totalMiB:50});
 }));
 
 // Every key the extension reads under `pyodide:`, with a value it takes.
@@ -104,3 +110,55 @@ test('strict: true stops the render on a misspelt key under pyodide: and builds 
   assert.match(r.log,/- pyodide: unknown option feedbak \(_quarto\.yml\) is ignored\. Known options: stop-after, lang, save, base-url/);
  });
 });
+
+test('File controls are opt-in, preserve saved work, and stay out of exam mode', {skip},()=>withProject({
+ '_quarto.yml':project('pyodide:\n  feedback: false\n',true),
+ 'page.qmd':page(['#| label: data\nprint(1)\n'])
+},dir=>{
+ function read(){
+  const r=render(dir);
+  assert.equal(r.status,0,r.log);
+  const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+  const saved=JSON.parse(html.match(/id="ctm-store-manifest">([^<]+)<\/script>/)[1]).exercises;
+  const cells=JSON.parse(html.match(/globalThis.qpyodideCellDetails = (.+);/)[1]);
+  return {saved, panel:html.includes('qpyodide-files.js'), enabled:cells[0].options.files};
+ }
+ const initial=read();
+ assert.equal(initial.panel,false);
+ fs.writeFileSync(path.join(dir,'page.qmd'),page(['#| label: data\n#| csv-files: true\nprint(1)\n']));
+ assert.deepEqual(read(),{saved:initial.saved,panel:true,enabled:{extensions:['csv'],maxMiB:10,totalMiB:50}});
+ fs.writeFileSync(path.join(dir,'page.qmd'),page(['#| label: data\n#| files: true\nprint(1)\n']));
+ assert.deepEqual(read(),{saved:initial.saved,panel:true,enabled:{maxMiB:10,totalMiB:50}});
+ fs.writeFileSync(path.join(dir,'_quarto.yml'),project('pyodide:\n  feedback: false\n  persist-files: true\n',true));
+ assert.deepEqual(read(),{saved:initial.saved,panel:true,enabled:{maxMiB:10,totalMiB:50,persist:true}});
+ fs.writeFileSync(path.join(dir,'page.qmd'),page(['#| label: data\nprint(1)\n']));
+ assert.deepEqual(read(),initial);
+ fs.writeFileSync(path.join(dir,'_quarto.yml'),project('pyodide:\n  feedback: false\n  output-mode: exam\n  files: true\n  persist-files: true\n',true));
+ const exam=read();
+ assert.equal(exam.panel,false);
+ assert.equal(exam.enabled,undefined);
+}));
+
+test('file policy normalises extensions and applies page limits to opted-in cells', {skip},()=>withProject({
+ '_quarto.yml':project('pyodide:\n  feedback: false\n  files: true\n  persist-files: true\n  max-file-size: 0.25\n  max-total-size: 1.5\n  allowed-extensions: [.CSV, h5, csv, npy]\n',true),
+ 'page.qmd':page(['print(1)\n','#| files: false\nprint(2)\n','#| csv-files: true\nprint(3)\n'])
+},dir=>{
+ const r=render(dir);
+ assert.equal(r.status,0,r.log);
+ const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
+ const cells=JSON.parse(html.match(/globalThis.qpyodideCellDetails = (.+);/)[1]);
+ assert.deepEqual(cells.map(cell=>cell.options.files),[
+  {extensions:['csv','h5','npy'],maxMiB:0.25,totalMiB:1.5,persist:true},undefined,{extensions:['csv'],maxMiB:0.25,totalMiB:1.5,persist:true}
+ ]);
+}));
+
+for(const setting of ['max-file-size: 0','max-file-size: 33','max-total-size: 0','max-total-size: many','allowed-extensions: []','allowed-extensions: [csv, ../txt]']){
+ test('reject invalid file settings '+setting,{skip},()=>withProject({
+  '_quarto.yml':project('pyodide:\n  files: true\n  '+setting+'\n',true),
+  'page.qmd':page(['print(1)\n'])
+ },dir=>{
+  const r=render(dir);
+  assert.notEqual(r.status,0);
+  assert.match(r.log,new RegExp(setting.split(':')[0]));
+ }));
+}

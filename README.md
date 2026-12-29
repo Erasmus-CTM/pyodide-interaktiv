@@ -22,6 +22,7 @@ Begin with code that produces something worth discussing. Ask students to predic
 
 - Explore how changing a parameter changes a plot.
 - Compare a numerical result with a hand calculation.
+- Let students [import local files and download Python results](docs/reference.md#file-import-and-export) with `#| files: true`. Students can drop multiple files, download a selection as a ZIP and delete working copies. Configure extensions, per-file limits and the total quota for the page. Files are temporary unless you set `persist-files: true` under `pyodide`.
 - Complete a short loop and explain its output.
 - Let students add their own experiment after a worked example.
 

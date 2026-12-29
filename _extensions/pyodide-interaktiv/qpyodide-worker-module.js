@@ -257,6 +257,7 @@ registerPlugin(function (api) {
       }
     }
 
+    await workspace?.save?.();
     let html = null;
     if (resultValue !== undefined && resultValue !== null) {
       const asText = String(resultValue);
@@ -329,9 +330,304 @@ registerPlugin(function (api) {
     if (!plotSession) throw Error("Plot session ended");
     return plotSession(action, JSON.stringify(payload));
   }
+  const plainName = name => typeof name === "string" && name.length > 0 &&
+    !/^[.]|[/\\:\x00-\x1f\x7f]/.test(name);
+  const allowedFile = (name, extensions) => plainName(name) &&
+    (!extensions || extensions.some(ext => name.toLowerCase().endsWith("." + ext)));
+
+  // IndexedDB lives in the worker. Nothing crosses the message boundary,
+  // even when the combined workspace exceeds the single-result limit.
+  function openFiles() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open("ctm-pyodide-files", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("files");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => {
+        request.onsuccess = () => request.result.close();
+        reject(Error("File storage blocked"));
+      };
+    });
+  }
+
+  // A transaction commits the changed files, deletions and revision together.
+  // The empty path is reserved for the revision number. A stale tab must
+  // never silently undo a deletion or overwrite another tab's work.
+  function fileTransaction(db, mode, start) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("files", mode);
+      tx.onabort = () => reject(tx.error);
+      tx.oncomplete = () => resolve();
+      try { start(tx.objectStore("files")); }
+      catch (error) { tx.abort(); reject(error); }
+    });
+  }
+
+  async function persistentFiles(fs, policy, root, usage, limit) {
+    const scope = policy.scope;
+    const revisionKey = [scope, ""];
+    let revision = 0;
+    let db;
+    let previous = new Map();
+    const changed = new Set();
+    const eligible = (path, size) => {
+      const parts = path.split("/");
+      const name = parts.pop();
+      return size <= policy.maxMiB * 1048576 && parts.every(plainName) &&
+        allowedFile(name, policy.extensions);
+    };
+    function scan() {
+      const current = new Map();
+      usage(root, (path, info) => {
+        const relative = path.slice(root.length + 1);
+        if (eligible(relative, info.size)) {
+          current.set(relative, [info.ino, info.size, +info.mtime].join(":"));
+        }
+      });
+      return current;
+    }
+
+    async function restore() {
+      db = await openFiles();
+      db.onversionchange = () => db.close();
+      let records;
+      await fileTransaction(db, "readonly", store => {
+        const range = IDBKeyRange.bound(revisionKey, [scope, []]);
+        const request = store.getAll(range);
+        request.onsuccess = () => { records = request.result; };
+      });
+      if (records.length) revision = records.shift().revision;
+      if (!Number.isSafeInteger(revision)) throw Error("Invalid file revision");
+      // Validate the entire snapshot against today's policy before writing.
+      let total = usage();
+      for (const {path, bytes} of records) {
+        if (!(bytes instanceof Uint8Array) || !eligible(path, bytes.length) ||
+            (total += bytes.length) > limit) throw Error("Incompatible workspace");
+      }
+      const created = [];
+      try {
+        for (const {path, bytes} of records) {
+          const parts = path.split("/");
+          const name = parts.pop();
+          let parent = root;
+          for (const part of parts) {
+            const dir = parent + "/" + part;
+            if (!fs.readdir(parent).includes(part)) {
+              fs.mkdir(dir);
+              created.push(dir);
+            } else if (!fs.isDir(fs.lstat(dir).mode)) throw Error("Invalid directory");
+            parent = dir;
+          }
+          if (fs.readdir(parent).includes(name)) throw Error("File already exists");
+          const target = parent + "/" + name;
+          created.push(target);
+          fs.writeFile(target, bytes);
+        }
+        previous = scan();
+      } catch (error) {
+        for (const path of created.reverse()) {
+          if (fs.isDir(fs.lstat(path).mode)) fs.rmdir(path);
+          else fs.unlink(path);
+        }
+        throw error;
+      }
+    }
+
+    async function save() {
+      if (!db) return;
+      try {
+        const current = scan();
+        const removed = [...previous.keys()].filter(path => !current.has(path));
+        const updates = [...current.keys()].filter(path =>
+          changed.has(path) || current.get(path) !== previous.get(path));
+        if (!updates.length && !removed.length) { changed.clear(); return; }
+        await fileTransaction(db, "readwrite", store => {
+          const check = store.get(revisionKey);
+          check.onsuccess = () => {
+            if ((check.result?.revision ?? 0) !== revision) {
+              store.transaction.abort();
+              return;
+            }
+            for (const path of removed) store.delete([scope, path]);
+            for (const path of updates) {
+              const bytes = fs.readFile(root + "/" + path);
+              store.put({path, bytes}, [scope, path]);
+            }
+            store.put({revision: revision + 1}, revisionKey);
+          };
+        });
+        revision++;
+        previous = current;
+        changed.clear();
+      } catch {
+        // Keep the live workspace usable. A failed commit leaves the last
+        // committed snapshot intact, even when storage is full.
+        workspace.storageFailed = true;
+        db.close();
+        db = null;
+      }
+    }
+
+    try {
+      await restore();
+      workspace.save = save;
+      // Same-size rewrites can share the original millisecond timestamp.
+      workspace.mark = path => changed.add(path.slice(root.length + 1));
+    } catch {
+      db?.close();
+      workspace.storageFailed = true;
+    }
+  }
+
+  // Account for visible regular files in the initial working directory and
+  // its subdirectories. Hidden caches and the interpreter live outside this
+  // budget. Never descend through links. Recount from the FS so that Python's
+  // own creations, truncations, renames and removals are reflected immediately.
+  let workspace;
+  function configureFiles(fs, policy) {
+    if (workspace) return;
+    const root = fs.cwd();
+    const limit = Math.floor(policy.totalMiB * 1048576);
+    const inside = path => path === root || (path.startsWith(root + "/") &&
+      !path.slice(root.length + 1).split("/").some(part => part.startsWith(".")));
+    function usage(directory = root, visit) {
+      const pending = [directory];
+      let total = 0;
+      while (pending.length) {
+        const dir = pending.pop();
+        for (const name of fs.readdir(dir)) {
+          if (name.startsWith(".")) continue;
+          const path = dir + "/" + name;
+          const info = fs.lstat(path);
+          if (fs.isDir(info.mode)) pending.push(path);
+          else if (fs.isFile(info.mode)) {
+            total += info.size;
+            visit?.(path, info);
+          }
+        }
+      }
+      return total;
+    }
+
+    // Emscripten routes ordinary Python writes and file resizing through FS.
+    // Guard only growth in this workspace. Writes to stdout and package
+    // installation must keep their normal behaviour. 51 is WASI ENOSPC.
+    function reserve(extra) {
+      if (extra > 0 && usage() + extra > limit) throw new fs.ErrnoError(51);
+    }
+    function checkSize(node, end) {
+      if (!fs.isFile(node.mode)) return;
+      const path = fs.getPath(node);
+      if (inside(path)) {
+        reserve(end - node.usedBytes);
+        workspace.mark?.(path);
+      }
+    }
+    const write = fs.write;
+    fs.write = function(stream, buffer, offset, length, position, canOwn) {
+      if (length && fs.isFile(stream.node.mode)) {
+        // Appending (O_APPEND) seeks to the end, even after a manual seek.
+        const start = position ?? ((stream.flags & 1024) ? stream.node.usedBytes : stream.position);
+        checkSize(stream.node, start + length);
+      }
+      return write.apply(this, arguments);
+    };
+    // Newer Emscripten versions share doTruncate between truncate and ftruncate.
+    const resize = fs.doTruncate ? "doTruncate" : "truncate";
+    const truncate = fs[resize];
+    fs[resize] = function(...args) {
+      const target = args[args.length - 2];
+      const node = typeof target === "string" ? fs.lookupPath(target, {follow: true}).node : target;
+      if (node) checkSize(node, args[args.length - 1]);
+      return truncate.apply(this, args);
+    };
+    const rename = fs.rename;
+    fs.rename = function(from, to) {
+      const source = fs.lookupPath(from).node;
+      const parent = fs.lookupPath(to, {parent: true}).node;
+      if (source && parent && !inside(fs.getPath(source)) && inside(fs.getPath(parent) + "/" + to.split("/").pop())) {
+        const added = fs.isDir(source.mode) ? usage(from) : fs.isFile(source.mode) ? fs.lstat(from).size : 0;
+        const replaced = fs.readdir(fs.getPath(parent)).includes(to.split("/").pop()) ? fs.lstat(to) : null;
+        reserve(added - (replaced && fs.isFile(replaced.mode) ? replaced.size : 0));
+      }
+      return rename.apply(this, arguments);
+    };
+    workspace = {inside, usage, limit};
+    if (!policy.persist) return;
+    if (!policy.scope) {
+      workspace.storageFailed = true;
+      return;
+    }
+    return persistentFiles(fs, policy, root, usage, limit);
+  }
+
+  async function transferFiles({action, policy, items}) {
+    const fs = api.pyodide().FS;
+    if (action === "configure") return configureFiles(fs, policy);
+    const {inside, usage, limit} = workspace;
+    const cwd = fs.cwd();
+    const {extensions, maxMiB} = policy;
+    const valid = name => allowedFile(name, extensions);
+    const storage = workspace.storageFailed ? {storageFailed: true} : {};
+    if (!inside(cwd)) return {error: "outside", ...storage};
+    const names = fs.readdir(".");
+    function describe(name) {
+      if (!valid(name)) return null;
+      const {mode, size, ino, mtime} = fs.lstat(name);
+      if (!fs.isFile(mode)) return null;
+      return {name, size, id: JSON.stringify([cwd, ino, +mtime, size])};
+    }
+    if (action === "list") return {files: names.sort().map(describe).filter(Boolean), used: usage(), ...storage};
+    if (!Array.isArray(items) || !items.length) return {error: "missing"};
+    if (items.some(item => !valid(item.name))) return {error: "name"};
+    const taken = new Set(names);
+    if (action === "import") {
+      // Check the entire batch before reading a byte. File objects are
+      // structured-cloned into the worker, then read one at a time.
+      if (items.some(file => !(file instanceof File) || file.size > maxMiB * 1048576)) return {error: "size"};
+      if (usage() + items.reduce((sum, file) => sum + file.size, 0) > limit) return {error: "quota"};
+      const added = [];
+      try {
+        for (const file of items) {
+          const dot = file.name.lastIndexOf(".");
+          const stem = dot < 0 ? file.name : file.name.slice(0, dot);
+          const suffix = file.name.slice(stem.length);
+          let name = file.name;
+          for (let i = 2; taken.has(name); i++) name = stem + "-" + i + suffix;
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          fs.writeFile(name, bytes);
+          taken.add(name);
+          added.push(name);
+        }
+      } catch (err) {
+        for (const name of added) fs.unlink(name);
+        throw err;
+      }
+      await workspace.save?.();
+      return {added};
+    }
+    // Recheck identity after the user's selection, including after a change
+    // of directory or replacement of a file by another cell.
+    for (const {name, id} of items) {
+      if (typeof id !== "string" || !taken.delete(name) || describe(name)?.id !== id) return {error: "missing"};
+    }
+    if (action === "delete") {
+      for (const {name} of items) fs.unlink(name);
+      await workspace.save?.();
+      return {removed: items.length};
+    }
+    if (action === "download" && items.length === 1) {
+      const {name} = items[0];
+      if (fs.lstat(name).size > maxMiB * 1048576) return {error: "size"};
+      return fs.readFile(name);
+    }
+    return {error: "missing"};
+  }
+
   return {
     stage1: INPUT_HOOK,
     commands: {
+      transferFiles,
       plotEvent,
       prepareCell: async msg => {
         const pyodide = api.pyodide();

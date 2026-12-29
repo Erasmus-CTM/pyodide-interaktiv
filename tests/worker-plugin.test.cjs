@@ -181,3 +181,91 @@ test('auto: the module name in the note is a plain name (never markup), and a fa
   const result = await p.registered.commands.runCell({code: 'IMPORT matplotlib', lateNote: NOTE});
   assert.deepEqual(result.entries.map(e => e.type), ['stderr']);
 });
+
+async function fileSystem(limit = 100, options = {}) {
+  const files = new Map([['folder.csv', 'dir'], ['alias.csv', 'link'], ['.hidden.csv', 'file'], ['data.txt', 'file']]);
+  const py = {FS: {
+    cwd: () => '/work',
+    readdir(dir) { return dir === '/work/folder.csv' ? [] : [...files.keys()]; },
+    lstat(path) {
+      const mode = files.get(path.replace('/work/', ''));
+      return {mode, ino: path, size: mode.length, mtime: 1};
+    },
+    isFile(mode) { return mode !== 'dir' && mode !== 'link'; },
+    isDir(mode) { return mode === 'dir'; },
+    unlink(name) { assert.ok(files.delete(name)); },
+    readFile(name) { return files.get(name); },
+    writeFile(name, data) {
+      assert.equal(files.has(name), false);
+      files.set(name, data);
+    }
+  }};
+  const {registered,worker} = plugin(py);
+  worker.File = require('node:buffer').File;
+  const policy = {extensions: ['csv', 'jpeg', 'h5'], maxMiB: 7 / 1048576, totalMiB: limit / 1048576, ...options};
+  const run = (action, items, limits = policy) => registered.commands.transferFiles({action, items, policy: limits});
+  await run('configure');
+  const file = name => new worker.File([Uint8Array.from([239,187,191,10,13,0,255])], name);
+  return {run, files, file, policy};
+}
+
+test('Files preserve bytes and avoid collisions with files, folders and links', async () => {
+  const {run, file, policy} = await fileSystem();
+  const names = ['måling.CSV','måling.CSV','måling.CSV','img.one.JPEG','img.one.JPEG','a.h5','a.h5','alias.csv'];
+  assert.deepEqual(Array.from((await run('import', names.map(file))).added),
+    ['måling.CSV','måling-2.CSV','måling-3.CSV','img.one.JPEG','img.one-2.JPEG','a.h5','a-2.h5','alias-2.csv']);
+  const {files, used} = await run('list');
+  assert.equal(files.length, 8);
+  assert.equal(used, 8*7 + 4, 'other regular extensions count, hidden files and links do not');
+  assert.deepEqual(Array.from(await run('download', [files[0]])), [239,187,191,10,13,0,255]);
+  const any = {...policy, extensions: undefined};
+  assert.deepEqual(Array.from((await run('import', ['LICENSE','LICENSE','archive.tar.gz'].map(file), any)).added),
+    ['LICENSE','LICENSE-2','archive.tar.gz']);
+  for (const name of ['.', '..', '.config', '../file.csv', 'dir/file.csv', 'dir\\file.csv', '.hidden.csv', 'a\0b.csv', 'x:y', '']) {
+    assert.equal((await run('import', [file(name)], any)).error, 'name');
+    assert.equal((await run('delete', [{name}], any)).error, 'name');
+  }
+  for (const name of ['alias.csv','folder.csv','gone.csv']) {
+    assert.equal((await run('download', [{name}])).error, 'missing');
+    assert.equal((await run('delete', [{name}])).error, 'missing');
+  }
+});
+
+test('File batches check size, quota and names before importing and roll back failed reads', async () => {
+  const {run,files,file} = await fileSystem(18);
+  const bad = file('bad.csv');
+  bad.arrayBuffer = () => { throw Error('failed read'); };
+  await assert.rejects(run('import', [file('a.csv'), bad]), /failed read/);
+  assert.ok(!files.has('a.csv'));
+  assert.equal((await run('import',[file('a.csv'),file('bad.txt')])).error,'name');
+  assert.equal((await run('import',[new (require('node:buffer').File)(['12345678'],'big.csv')])).error,'size');
+  assert.equal((await run('import',[file('a.csv'),file('b.csv'),file('c.csv')])).error,'quota');
+  assert.ok(!files.has('a.csv'));
+  await run('import',[file('a.csv'),file('b.csv')]);
+  const list = await run('list');
+  assert.equal(list.used, 18);
+  assert.equal((await run('import',[file('c.csv')])).error,'quota');
+  files.set('b.csv','link');
+  assert.equal((await run('delete',list.files)).error, 'missing');
+  assert.ok(files.has('a.csv'), 'stale selection must not remove the other file');
+  assert.equal((await run('delete',[list.files[0]])).removed,1);
+  assert.equal((await run('list')).used,4);
+  assert.ok((await run('import',[file('c.csv')])).added);
+  files.set('big.csv',new Uint8Array(8));
+  const big = (await run('list')).files.find(f=>f.name==='big.csv');
+  assert.equal((await run('download',[big])).error,'size');
+  assert.equal((await run('delete',[big])).removed,1);
+});
+
+test('Unavailable IndexedDB leaves Python files usable and reports temporary storage only on opt-in pages', async () => {
+  const normal = await fileSystem();
+  assert.equal((await normal.run('list')).storageFailed, undefined);
+  const {run, file} = await fileSystem(100, {persist:true, scope:'course/page'});
+  assert.equal((await run('list')).storageFailed, true);
+  await run('import', [file('local.csv')]);
+  const list = await run('list');
+  assert.equal(list.storageFailed, true);
+  assert.equal(list.files[0].name, 'local.csv');
+  assert.equal((await run('download', list.files)).length, 7);
+  assert.equal((await run('delete', list.files)).removed, 1);
+});

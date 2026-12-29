@@ -989,3 +989,46 @@ button.matplotlib-toolbar-button.qpyodide-toolbar-button-active:hover {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+/* Optional file controls share the editor width on a phone. */
+.qpyodide-files {
+  margin-block: .5rem;
+  padding: .55rem .75rem;
+  font-size: .9rem;
+  border: 1px solid var(--bs-border-color, #adb5bd);
+  border-radius: .35rem;
+  overflow-wrap: anywhere;
+}
+.qpyodide-files summary { cursor: pointer; font-weight: 600; }
+.qpyodide-files[open] summary { margin-bottom: .4rem; }
+.qpyodide-files-controls, .qpyodide-files-drop, .qpyodide-files-usage {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-block: .55rem;
+}
+.qpyodide-files-drop {
+  border: 1px dashed var(--bs-secondary-color, #69727b);
+  border-radius: .35rem;
+  padding: .65rem;
+  justify-content: center;
+}
+.qpyodide-files-drop.is-over {
+  background: var(--bs-primary-bg-subtle, #e9f3ff);
+  border-color: var(--bs-primary, #0d6efd);
+}
+.qpyodide-files-usage meter { flex: 1 1 6rem; min-width: 0; }
+.qpyodide-files-list { max-height: 14rem; overflow-y: auto; }
+.qpyodide-files label { cursor: pointer; padding: .35rem .2rem; }
+.qpyodide-files-list label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .55rem;
+  border-top: 1px solid var(--bs-border-color, #adb5bd);
+}
+.qpyodide-files-list label:has(:checked) { background: var(--bs-tertiary-bg, #f1f4f6); }
+.qpyodide-files-list span { font-variant-numeric: tabular-nums; }
+.qpyodide-files input[type=checkbox] { width: 1em; height: 1em; vertical-align: middle; }
+@media print { .qpyodide-files { display: none; } }

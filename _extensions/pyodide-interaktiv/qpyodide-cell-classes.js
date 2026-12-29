@@ -1349,6 +1349,7 @@ class EditorUnit {
       };
       qpyodideExecutionBusy = false;
       qpyodideSetRunButtonsEnabled(true);
+      if (globalThis.qpyodideFilePanel) window.dispatchEvent(new Event("qpyodide-files-changed"));
       if (stopControl) {
         const restore = () => {
           if ((document.activeElement === document.body || document.activeElement === stopControl) && this.runButton.isConnected)
@@ -1520,6 +1521,11 @@ class InteractiveCell extends BaseCell {
     const summary = document.createElement("summary");
     summary.textContent = QP_L.showPythonCode;
     details.appendChild(summary);
+
+    // One file panel per opted-in cell, also serving its extra editor.
+    if (this.options.files) {
+      details.appendChild(qpyodideFilePanel(this.options.files));
+    }
 
     // Main editor
     const unitHost = document.createElement("div");

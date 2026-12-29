@@ -75,6 +75,24 @@ async function qpyodideFollowWorker(started, afterRestart) {
   let proxy;
   try {
     proxy = await started;
+    const panels = globalThis.qpyodideCellDetails?.map(cell => cell.options?.files).filter(Boolean);
+    if (panels?.length) {
+      const policy = {...panels[0]};
+      if (policy.persist) {
+        // A legacy CSV panel may precede a less restrictive general panel.
+        policy.extensions = panels.every(p => p.extensions)
+          ? [...new Set(panels.flatMap(p => p.extensions))] : undefined;
+        try {
+          const manifest = document.getElementById("ctm-store-manifest");
+          const course = manifest && JSON.parse(manifest.textContent).course;
+          policy.scope = JSON.stringify([course || "", location.pathname]);
+        } catch {
+          // An unreadable manifest must not put files into another course.
+          policy.scope = null;
+        }
+      }
+      await proxy.transferFiles("configure", policy);
+    }
   } catch (err) {
     if (!qpyodideRestarted(err)) qpyodideUpdateStatusHeader(QP_L.engineFailed(err.message));
     return;
@@ -150,7 +168,7 @@ function qpyodideStartWorker() {
   examOutput: globalThis.qpyodideExamOutput === true,
   stopAfter: globalThis.qpyodideStopAfter || 20,
   showStatus: globalThis.qpyodideShowStartupMessage !== false,
-  commands: { plotEvent: ["action", "payload"], prepareCell: ["code"], runCell: ["code", "wantPickle", "examOutput", "lateNote"] },
+  commands: { transferFiles: ["action", "policy", "items"], plotEvent: ["action", "payload"], prepareCell: ["code"], runCell: ["code", "wantPickle", "examOutput", "lateNote"] },
   // Translated status texts for the worker (it doesn't know QP_L)
   messages: {
     loading:       QP_L.workerLoading,
