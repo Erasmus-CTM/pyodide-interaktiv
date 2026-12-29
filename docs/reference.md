@@ -68,12 +68,47 @@ including cells that opt in individually.
    for **Download ZIP**. The browser bundles the selected files in `files.zip`
    without compression. Extract it before importing the files again.
 4. To free space, select files and choose **Delete**. Review the names and
-   confirm. This removes only the copies in Python. Deletion is permanent
-   for the session.
+   confirm. This removes the working copies and, when enabled, their saved
+   copies in this browser. The originals on your computer stay in place.
 
 If a Python write exceeds the quota, Python reports `No space left on device`.
 As with a full disk, a partial file can remain. Free space and rerun the code.
 Files that exceed the per-file transfer limit can still be deleted.
+
+### Keep working files across reloads and Python restarts
+
+Files are temporary by default. To keep them in the same browser, add this
+setting to the page header or `_quarto.yml` and opt in at least one cell with
+`#| files: true`. A page with `files: true` can use the same setting.
+
+```yaml
+pyodide:
+  persist-files: true
+  allowed-extensions: [csv, npy]
+```
+
+This setting applies to the whole page. It does not enable any controls by
+itself. Exam mode and pages without file controls do not access the file store.
+
+- CTM saves imports, deletions and changes made by completed Python cells
+  in IndexedDB. Wait for the operation to finish before restarting. The next
+  worker restores files before startup cells run. Variables, installed
+  packages and the current directory are reset as usual.
+- Regular files in the starting folder and its subfolders qualify if their
+  names, extensions and sizes meet the panel rules. Hidden paths, symbolic
+  links and empty directories are skipped. Larger Python outputs and files
+  of other types still count towards the working quota during the session.
+- Each browser profile, site origin, CTM course key and page path has its own
+  files. Links to different sections of one page share the same files.
+  Anyone using that browser profile can return to the page and read them.
+  Use **Delete** to remove copies before leaving a shared device.
+- Answer saving, clearing answers and exporting a notebook are separate.
+  Turning persistence off leaves earlier copies untouched. Clearing browser
+  data for the site removes the files along with other site data.
+- Keep a download of important files. The browser can evict data, and private
+  browsing may discard it. If storage fails, a saved set no longer fits the
+  rules, or another tab saves first, **Files** warns that changes are temporary.
+  Download your changes before reloading. CTM leaves the previous save intact.
 
 ### Convert a CSV file and save a NumPy array
 
@@ -114,8 +149,9 @@ np.save("metres.npy", data)
   current directory that match the extension setting. It refreshes after a
   run. Directories, hidden names, paths and symbolic links are excluded.
   Python handles the encoding, header, separator and decimal format.
-- **What persists?** All cells on the page share these files. Download what
-  you need before reloading, leaving the page or restarting Python. Saving
+- **What persists?** All cells on the page share these files. Unless
+  `persist-files` is enabled, download what you need before reloading,
+  leaving the page or restarting Python. Saving
   code or exporting a notebook does not include the files. Put the input
   files in Jupyter's working directory to run the same code there.
 - **Privacy.** Opening and downloading files needs no server. Choose only
@@ -204,6 +240,7 @@ pyodide:
   build-variant: full
   show-startup-message: true
   files: false                   # show file controls when true
+  persist-files: false           # keep eligible files in this browser across restarts
   max-file-size: 10              # MiB per file, up to 32
   max-total-size: 50             # MiB shared across the workspace
   # allowed-extensions: [csv, npy]  # omit to allow any file type

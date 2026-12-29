@@ -182,7 +182,7 @@ test('auto: the module name in the note is a plain name (never markup), and a fa
   assert.deepEqual(result.entries.map(e => e.type), ['stderr']);
 });
 
-async function fileSystem(limit = 100) {
+async function fileSystem(limit = 100, options = {}) {
   const files = new Map([['folder.csv', 'dir'], ['alias.csv', 'link'], ['.hidden.csv', 'file'], ['data.txt', 'file']]);
   const py = {FS: {
     cwd: () => '/work',
@@ -202,7 +202,7 @@ async function fileSystem(limit = 100) {
   }};
   const {registered,worker} = plugin(py);
   worker.File = require('node:buffer').File;
-  const policy = {extensions: ['csv', 'jpeg', 'h5'], maxMiB: 7 / 1048576, totalMiB: limit / 1048576};
+  const policy = {extensions: ['csv', 'jpeg', 'h5'], maxMiB: 7 / 1048576, totalMiB: limit / 1048576, ...options};
   const run = (action, items, limits = policy) => registered.commands.transferFiles({action, items, policy: limits});
   await run('configure');
   const file = name => new worker.File([Uint8Array.from([239,187,191,10,13,0,255])], name);
@@ -255,4 +255,17 @@ test('File batches check size, quota and names before importing and roll back fa
   const big = (await run('list')).files.find(f=>f.name==='big.csv');
   assert.equal((await run('download',[big])).error,'size');
   assert.equal((await run('delete',[big])).removed,1);
+});
+
+test('Unavailable IndexedDB leaves Python files usable and reports temporary storage only on opt-in pages', async () => {
+  const normal = await fileSystem();
+  assert.equal((await normal.run('list')).storageFailed, undefined);
+  const {run, file} = await fileSystem(100, {persist:true, scope:'course/page'});
+  assert.equal((await run('list')).storageFailed, true);
+  await run('import', [file('local.csv')]);
+  const list = await run('list');
+  assert.equal(list.storageFailed, true);
+  assert.equal(list.files[0].name, 'local.csv');
+  assert.equal((await run('download', list.files)).length, 7);
+  assert.equal((await run('delete', list.files)).removed, 1);
 });

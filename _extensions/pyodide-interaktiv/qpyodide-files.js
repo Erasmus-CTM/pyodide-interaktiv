@@ -2,6 +2,8 @@
 // Files stay out of editor text, feedback context, saved work and notebooks.
 const fileText = {
   en: {
+    persistent: "Python on this page can read the copies. Files within the limits below are saved in this browser across reloads and Python restarts. Delete saved copies on shared devices.",
+    temporary: "Changes are temporary. Download your work before reloading or restarting Python.",
     title: "Files", open: "Open files", download: "Download file",
     drop: "Drop files here", all: "Select all", zip: "Download ZIP", remove: "Delete",
     confirm: "Delete the selected copies from Python?", removed: "Deleted", used: "Storage used",
@@ -14,6 +16,8 @@ const fileText = {
     failed: "Could not transfer the file. Try again."
   },
   nb: {
+    persistent: "Python på denne siden kan lese kopiene. Filer innenfor grensene nedenfor lagres i denne nettleseren og beholdes ved ny innlasting og omstart av Python. Slett kopiene på delte maskiner.",
+    temporary: "Endringene er midlertidige. Last ned arbeidet før du laster siden på nytt eller starter Python på nytt.",
     title: "Filer", open: "Åpne filer", download: "Last ned fil",
     drop: "Slipp filer her", all: "Velg alle", zip: "Last ned ZIP", remove: "Slett",
     confirm: "Slette de valgte kopiene i Python?", removed: "Slettet", used: "Brukt plass",
@@ -26,6 +30,8 @@ const fileText = {
     failed: "Kunne ikke overføre filen. Prøv igjen."
   },
   de: {
+    persistent: "Python auf dieser Seite kann die Kopien lesen. Dateien innerhalb der folgenden Grenzen bleiben in diesem Browser auch nach dem Neuladen und dem Neustart von Python gespeichert. Lösche die Kopien auf gemeinsam genutzten Geräten.",
+    temporary: "Änderungen sind vorübergehend. Lade die Dateien vor dem Neuladen oder einem Python-Neustart herunter.",
     title: "Dateien", open: "Dateien öffnen", download: "Datei herunterladen",
     drop: "Dateien hier ablegen", all: "Alle auswählen", zip: "ZIP herunterladen", remove: "Löschen",
     confirm: "Ausgewählte Kopien in Python löschen?", removed: "Gelöscht", used: "Belegter Speicher",
@@ -38,6 +44,8 @@ const fileText = {
     failed: "Übertragung fehlgeschlagen. Versuche es erneut."
   },
   sv: {
+    persistent: "Python på den här sidan kan läsa kopiorna. Filer inom gränserna nedan sparas i den här webbläsaren även när du laddar om sidan eller startar om Python. Ta bort kopiorna på delade enheter.",
+    temporary: "Ändringarna är tillfälliga. Ladda ner ditt arbete innan du laddar om sidan eller startar om Python.",
     title: "Filer", open: "Öppna filer", download: "Ladda ner fil",
     drop: "Släpp filer här", all: "Välj alla", zip: "Ladda ner ZIP", remove: "Ta bort",
     confirm: "Ta bort de valda kopiorna i Python?", removed: "Borttagna", used: "Använt utrymme",
@@ -50,6 +58,8 @@ const fileText = {
     failed: "Det gick inte att överföra filen. Försök igen."
   },
   da: {
+    persistent: "Python på denne side kan læse kopierne. Filer inden for grænserne nedenfor gemmes i denne browser, også når du genindlæser siden eller genstarter Python. Slet kopierne på delte enheder.",
+    temporary: "Ændringerne er midlertidige. Hent dit arbejde, før du genindlæser siden eller genstarter Python.",
     title: "Filer", open: "Åbn filer", download: "Hent fil",
     drop: "Slip filer her", all: "Vælg alle", zip: "Hent ZIP", remove: "Slet",
     confirm: "Slet de valgte kopier i Python?", removed: "Slettet", used: "Brugt plads",
@@ -164,7 +174,12 @@ globalThis.qpyodideFilePanel = function (policy) {
   actions.append(download, remove);
   const status = element("div");
   status.setAttribute("role", "status");
-  panel.append(element("summary", t.title), element("div", t.help), drop, element("div", rules),
+  const summary = element("summary", t.title);
+  const help = element("div", policy.persist ? t.persistent : t.help);
+  const warning = element("span");
+  warning.setAttribute("role", "alert");
+  if (policy.persist) summary.append(warning);
+  panel.append(summary, help, drop, element("div", rules),
     usage, selectAll, list, actions, status);
 
   let epoch = 0, busy = false, revision = 0, rows = [], outside = false;
@@ -201,11 +216,16 @@ globalThis.qpyodideFilePanel = function (policy) {
     update();
   }
   async function refresh() {
-    if (!panel.open || !globalThis.qpyodideStartupPhaseDone) return;
+    if ((!panel.open && !policy.persist) || !globalThis.qpyodideStartupPhaseDone) return;
     const ticket = ++revision;
     try {
       const result = await (await qpyodideReady).transferFiles("list", policy);
       if (ticket !== revision) return;
+      // A save can fail while the panel is folded, including after a run.
+      if (policy.persist) {
+        warning.textContent = result.storageFailed ? " — " + t.temporary : "";
+        help.textContent = result.storageFailed ? t.help : t.persistent;
+      }
       outside = result.error === "outside";
       render(result.files || [], result.used || 0);
     } catch {

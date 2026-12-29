@@ -129,14 +129,18 @@ test('File controls are opt-in, preserve saved work, and stay out of exam mode',
  assert.deepEqual(read(),{saved:initial.saved,panel:true,enabled:{extensions:['csv'],maxMiB:10,totalMiB:50}});
  fs.writeFileSync(path.join(dir,'page.qmd'),page(['#| label: data\n#| files: true\nprint(1)\n']));
  assert.deepEqual(read(),{saved:initial.saved,panel:true,enabled:{maxMiB:10,totalMiB:50}});
- fs.writeFileSync(path.join(dir,'_quarto.yml'),project('pyodide:\n  feedback: false\n  output-mode: exam\n  files: true\n',true));
+ fs.writeFileSync(path.join(dir,'_quarto.yml'),project('pyodide:\n  feedback: false\n  persist-files: true\n',true));
+ assert.deepEqual(read(),{saved:initial.saved,panel:true,enabled:{maxMiB:10,totalMiB:50,persist:true}});
+ fs.writeFileSync(path.join(dir,'page.qmd'),page(['#| label: data\nprint(1)\n']));
+ assert.deepEqual(read(),initial);
+ fs.writeFileSync(path.join(dir,'_quarto.yml'),project('pyodide:\n  feedback: false\n  output-mode: exam\n  files: true\n  persist-files: true\n',true));
  const exam=read();
  assert.equal(exam.panel,false);
  assert.equal(exam.enabled,undefined);
 }));
 
 test('file policy normalises extensions and applies page limits to opted-in cells', {skip},()=>withProject({
- '_quarto.yml':project('pyodide:\n  feedback: false\n  files: true\n  max-file-size: 0.25\n  max-total-size: 1.5\n  allowed-extensions: [.CSV, h5, csv, npy]\n',true),
+ '_quarto.yml':project('pyodide:\n  feedback: false\n  files: true\n  persist-files: true\n  max-file-size: 0.25\n  max-total-size: 1.5\n  allowed-extensions: [.CSV, h5, csv, npy]\n',true),
  'page.qmd':page(['print(1)\n','#| files: false\nprint(2)\n','#| csv-files: true\nprint(3)\n'])
 },dir=>{
  const r=render(dir);
@@ -144,7 +148,7 @@ test('file policy normalises extensions and applies page limits to opted-in cell
  const html=fs.readFileSync(path.join(dir,'page.html'),'utf8');
  const cells=JSON.parse(html.match(/globalThis.qpyodideCellDetails = (.+);/)[1]);
  assert.deepEqual(cells.map(cell=>cell.options.files),[
-  {extensions:['csv','h5','npy'],maxMiB:0.25,totalMiB:1.5},undefined,{extensions:['csv'],maxMiB:0.25,totalMiB:1.5}
+  {extensions:['csv','h5','npy'],maxMiB:0.25,totalMiB:1.5,persist:true},undefined,{extensions:['csv'],maxMiB:0.25,totalMiB:1.5,persist:true}
  ]);
 }));
 

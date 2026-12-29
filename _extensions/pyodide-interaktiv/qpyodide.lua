@@ -561,7 +561,7 @@ end
 -- `pyodide:` next to the HTML settings.
 local SETTINGS_KEYS = {
   "base-url", "build-variant", "home-dir", "show-startup-message", "preload-packages",
-  "output-mode", "files", "allowed-extensions", "max-file-size", "max-total-size", "csv-files", "feedback", "feedback-hints", "feedback-storage", "pdf-fallback",
+  "output-mode", "files", "persist-files", "allowed-extensions", "max-file-size", "max-total-size", "csv-files", "feedback", "feedback-hints", "feedback-storage", "pdf-fallback",
   "local-storage", "local-storage-epoch", "packages",
 }
 for _, format in ipairs(autoexecFormats) do table.insert(SETTINGS_KEYS, format .. "-autoexec") end
@@ -627,6 +627,7 @@ local function setPyodideOptionsFromSettings(meta)
   showStartUpMessage = tostring(onOff("show-startup-message", true))
   preloadPackages = preloadSetting()
   filePolicy = readFilePolicy(S)
+  if onOff("persist-files", false) then filePolicy.persist = true end
   if S.get("pyodide", "files") ~= nil then
     fileMode = onOff("files", false) and "files"
   else
@@ -1702,7 +1703,7 @@ local function cellFilePolicy(options)
   if mode == "files" then return filePolicy end
   if mode == "csv-files" then
     for _, ext in ipairs(filePolicy.extensions or {"csv"}) do
-      if ext == "csv" then return {extensions = {"csv"}, maxMiB = filePolicy.maxMiB, totalMiB = filePolicy.totalMiB} end
+      if ext == "csv" then return {extensions = {"csv"}, maxMiB = filePolicy.maxMiB, totalMiB = filePolicy.totalMiB, persist = filePolicy.persist} end
     end
   end
 end

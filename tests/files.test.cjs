@@ -107,3 +107,23 @@ test('File panel waits for Python, tracks output, downloads only on request and 
   assert.equal(panel.querySelector('meter').value, 0);
   assert.deepEqual(downloads, ['result.JPEG'], 'restart invalidates a pending download');
 });
+
+test('File storage failures remain visible when the panel is closed', async t => {
+  const dom = new JSDOM('<body/>', {runScripts: 'outside-only'});
+  t.after(() => dom.window.close());
+  const w = dom.window;
+  w.eval(source);
+  w.qpyodideStartupPhaseDone = true;
+  let storageFailed = false;
+  w.qpyodideReady = Promise.resolve({transferFiles: async () => ({files:[], used:0, storageFailed})});
+  const panel = w.qpyodideFilePanel({persist:true, maxMiB:10, totalMiB:50});
+  w.document.body.append(panel);
+  await tick();
+  assert.match(panel.textContent, /saved in this browser/);
+  storageFailed = true;
+  w.dispatchEvent(new w.Event('qpyodide-files-changed'));
+  await tick();
+  assert.equal(panel.open, false);
+  assert.match(panel.querySelector('summary').textContent, /temporary/);
+  assert.doesNotMatch(panel.textContent, /saved in this browser/);
+});

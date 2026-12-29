@@ -56,6 +56,24 @@ const PAGES = {
       'os.symlink("moved.bin", "link.bin")',
       'with open(".hidden.bin", "wb") as f: f.write(b"skip")'
     ].join('\n')),
+  'persistent': header('  persist-files: true\n  allowed-extensions: [bin, csv]\n') +
+    H.cell([
+      'from pathlib import Path',
+      'print(list(Path("måling.bin").read_bytes()))',
+      'Path("out").mkdir(exist_ok=True)',
+      'Path("out/result.csv").write_text("1,2")',
+      'Path("excluded.txt").write_text("skip")',
+      'Path(".hidden.bin").write_bytes(b"x")',
+      'Path("alias.bin").symlink_to("måling.bin")',
+      'Path("empty.bin").touch()'
+    ].join('\n'), '#| files: true\n') +
+    H.cell([
+      'from pathlib import Path',
+      'print(Path("out/result.csv").read_text())',
+      'print(sorted(str(p) for p in Path().iterdir() if p.name in ["empty.bin", "måling.bin", ".hidden.bin", "excluded.txt", "alias.bin"]))',
+      'Path("out/result.csv").write_text("3,4")',
+      'Path("empty.bin").unlink()'
+    ].join('\n')),
   'numpy': header() + H.cell(CELLS.numpy),
   'scipy': header() + H.cell(CELLS.scipy),
   'plot': header() + flat(CELLS.plot),
@@ -230,6 +248,50 @@ await check('Text and binary files round-trip through the real worker without ov
   assert.equal(await row('.hidden.bin').count(), 0);
   assert.equal(await size(), afterDelete + 3);
   assert.deepEqual(await download('moved.bin'), Buffer.from('abc'));
+  await h.page.reload();
+  await H.whenReady(h);
+  await h.page.waitForFunction(() => globalThis.qpyodideStartupPhaseDone);
+  assert.equal(await h.page.evaluate(async () =>
+    (await mainPyodide.transferFiles('list', qpyodideCellDetails[0].options.files)).used), 0);
+  noErrors(h); await h.context.close();
+});
+
+await check('Opt-in file storage restores imports and Python results across restart and reload', async () => {
+  const h = await ready('persistent');
+  const {page} = h;
+  const panel = page.locator('.qpyodide-files');
+  const row = name => panel.getByRole('checkbox', {name, exact:true});
+  const opened = async () => {
+    await page.waitForFunction(() => globalThis.qpyodideStartupPhaseDone);
+    if (!await panel.evaluate(p => p.open)) await panel.locator('summary').click();
+    assert.match(await panel.innerText(), /saved in this browser/);
+  };
+  await opened();
+  await panel.locator('input[type=file]').setInputFiles({
+    name:'måling.bin', mimeType:'application/octet-stream', buffer:Buffer.from([255,0,7])
+  });
+  await row('måling.bin').waitFor();
+  await page.evaluate(async () => { await mainPyodide.restart(); });
+  await H.whenReady(h);
+  await opened();
+  await row('måling.bin').waitFor();
+  assert.equal((await H.run(h)).text, '[255, 0, 7]');
+  await row('empty.bin').waitFor();
+  await page.reload();
+  await H.whenReady(h);
+  await opened();
+  await row('empty.bin').waitFor();
+  assert.equal((await H.run(h, 2)).text, "1,2\n['empty.bin', 'måling.bin']");
+  await row('måling.bin').check();
+  page.once('dialog', dialog => dialog.accept());
+  await panel.getByRole('button', {name:'Delete'}).click();
+  await row('måling.bin').waitFor({state:'detached'});
+  await page.reload();
+  await H.whenReady(h);
+  await opened();
+  assert.equal(await page.evaluate(async () =>
+    (await mainPyodide.runCell('from pathlib import Path\nprint(Path("out/result.csv").read_text(), Path("måling.bin").exists(), Path("empty.bin").exists())'))
+      .entries.find(e => e.type === 'stdout').message.trim()), '3,4 False False');
   noErrors(h); await h.context.close();
 });
 
